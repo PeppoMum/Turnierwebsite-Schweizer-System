@@ -82,8 +82,18 @@ function planFor(data: TournamentData, format: TournamentFormat, groups: string[
   const sched = data.tournament.schedule;
   const first = format.stages[0]!;
   const teamCount = groups.reduce((n, g) => n + g.length, 0);
-  const built = buildStageMatches(format, teamCount, groups);
   const stageMatches = data.matches.filter((m) => m.stageId);
+  let built = buildStageMatches(format, teamCount, groups);
+  if (first.kind === 'groups' && first.gamesPerTeam && !redraw) {
+    // Champions-League-Modus: die ausgelosten Paarungen bleiben, nur die Spiele der Fehlenden fallen weg.
+    const members = new Set(groups.flat());
+    built = [
+      ...stageMatches
+        .filter((m) => m.stageId === first.id && members.has(m.teamAId) && members.has(m.teamBId))
+        .map((m) => ({ id: m.id, stageId: first.id, groupIndex: 0, teamAId: m.teamAId, teamBId: m.teamBId })),
+      ...built.filter((b) => b.stageId !== first.id),
+    ];
+  }
   const changed = new Set(changedStageIds);
   const durationOf = (stageId: string, own?: number) => own ?? format.stages.find((s) => s.id === stageId)?.matchMinutes ?? sched.matchMinutes;
 

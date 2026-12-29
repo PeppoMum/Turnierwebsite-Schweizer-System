@@ -13,7 +13,7 @@
 
 import type { TieBreakVariant, GroupTableRow, GroupTieBreaker } from '../format/types';
 import { TIE_BREAK_ORDER } from '../format/types';
-import { POINTS, countedMatches, isRankedStatus, type StandingsTeam } from '../scoring/standings';
+import { POINTS, compareQuotient, countedMatches, isRankedStatus, type StandingsTeam } from '../scoring/standings';
 import type { MatchStatus } from '../types';
 
 export interface GroupMatch {
@@ -48,6 +48,11 @@ export interface GroupTableInput {
   variant: TieBreakVariant;
   lots?: readonly LotDecision[];
   carryOver?: ReadonlyMap<string, CarryOver>;
+  /**
+   * Nach Punkten pro Spiel statt nach Punkten sortieren, wie im Schweizer System (docs/wertung.md): im
+   * Champions-League-Modus haben nach einem Rückzug nicht alle gleich viele Spiele.
+   */
+  perGame?: boolean;
 }
 
 export interface GroupTable {
@@ -216,7 +221,7 @@ export function calculateGroupTable(input: GroupTableInput): GroupTable {
   const all = [...byId.values()];
   const ranked = all.filter((s) => isRankedStatus(s.team.status));
   const ctx: Ctx = { order: TIE_BREAK_ORDER[input.variant], matches, lots: input.lots ?? [], openLots: [] };
-  const byPoints = partition(ranked, (a, b) => a.points - b.points);
+  const byPoints = partition(ranked, input.perGame ? compareQuotient : (a, b) => a.points - b.points);
   const resolved = byPoints.map((g) => resolveTie(g, 0, ctx));
   for (const g of resolved.slice(1)) g[0]!.decidedBy = 'points';
 

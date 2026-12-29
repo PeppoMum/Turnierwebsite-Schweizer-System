@@ -94,6 +94,31 @@ describe('Assistent mit Baukasten', () => {
     expect(screen.getAllByText(/Für K.-o. braucht es 2, 4, 8, 16 oder 32/).length).toBeGreaterThan(0);
   });
 
+  it('legt ein Turnier im Champions-League-Modus an: frei ausgelost, Endrunden wachsen mit der Mannschaftszahl', async () => {
+    const service = renderWizard();
+    fillBasics();
+    next(/Weiter zu Turnierform/);
+    fireEvent.click(screen.getByRole('button', { name: 'Champions League' }));
+    fireEvent.change(screen.getByLabelText('Mannschaften'), { target: { value: '20' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Spiele pro Team' })).getByRole('button', { name: '4' }));
+    expect(screen.queryByText('Hin- und Rückspiel')).not.toBeInTheDocument();
+    next(/Weiter zu Mannschaften/);
+    next(/Weiter zu Felder und Zeiten/);
+    next(/Weiter zu Vorschau/);
+    fireEvent.click(screen.getByRole('button', { name: 'Turnier veröffentlichen' }));
+    await waitFor(() => expect(service.getAll().some((d) => d.tournament.title === 'Baukasten-Cup')).toBe(true));
+    const data = service.getAll().find((d) => d.tournament.title === 'Baukasten-Cup')!;
+    expect(data.matches.filter((m) => m.stageId === 'vorrunde')).toHaveLength(40);
+    expect(data.tournament.format?.stages.slice(1).map((s) => s.placeRange)).toEqual([
+      { from: 1, to: 8 },
+      { from: 9, to: 16 },
+      { from: 17, to: 20 },
+    ]);
+    const drawn = data.groupDraws![0]!;
+    expect(drawn.mode).toBe('random');
+    expect(drawn.groups[0]).not.toEqual(data.teams.map((t) => t.id));
+  });
+
   it('Schweizer System läuft wie bisher ohne Baukasten', async () => {
     const service = renderWizard();
     fillBasics();

@@ -16,9 +16,10 @@ import {
   type TieBreakVariant,
   type TournamentFormat,
 } from '../../../domain/format';
-import { evenGroupSizes, groupSizesFor } from '../../../domain/groups';
+import { evenGroupSizes, gamesPerTeamPossible, groupSizesFor } from '../../../domain/groups';
 
-export type Prelim = 'groups' | 'league' | 'swiss';
+/** `champions` = eine Tabelle, aber nur `gamesPerTeam` Spiele pro Team gegen ausgeloste Gegner. */
+export type Prelim = 'groups' | 'league' | 'champions' | 'swiss';
 export type FinalsMode = 'none' | 'knockout' | 'tiers';
 export type FinalForm = 'knockout' | 'knockout_all' | 'final_group';
 
@@ -47,6 +48,8 @@ export interface BuilderState {
   /** Eigene Gruppengrößen; null = so gleichmäßig wie möglich. */
   groupSizes: number[] | null;
   doubleRoundRobin: boolean;
+  /** Nur bei `champions`: Vorrundenspiele pro Team. */
+  gamesPerTeam: number;
   fixedFields: boolean;
   tieBreakVariant: TieBreakVariant;
   intermediate: Intermediate | null;
@@ -123,11 +126,12 @@ export function fromFormat(format: TournamentFormat, templateId: string | null =
   const tierIndex = (i: number) => TIER_PRESETS[Math.min(i, TIER_PRESETS.length - 1)]!;
   return {
     templateId,
-    prelim: first?.kind === 'swiss' ? 'swiss' : group && group.groupCount === 1 ? 'league' : 'groups',
+    prelim: first?.kind === 'swiss' ? 'swiss' : group?.gamesPerTeam ? 'champions' : group && group.groupCount === 1 ? 'league' : 'groups',
     groupCount: group ? Math.max(1, group.groupCount) : 4,
     groupSizes: group?.groupSizes ? [...group.groupSizes] : null,
     doubleRoundRobin: group?.doubleRoundRobin ?? false,
-    fixedFields: group?.fixedFields ?? true,
+    gamesPerTeam: group?.gamesPerTeam ?? 3,
+    fixedFields: group && !group.gamesPerTeam ? group.fixedFields : true,
     tieBreakVariant: format.tieBreakVariant,
     intermediate: mid
       ? {
@@ -221,6 +225,13 @@ export function checkBuilder(s: BuilderState, teamCount: number): BuilderCheck {
       if (sum !== teamCount) errors.push(`Die Gruppen fassen ${sum} Mannschaften, angemeldet sind ${teamCount}.`);
     }
   }
+  if (s.prelim === 'champions' && !gamesPerTeamPossible(teamCount, s.gamesPerTeam)) {
+    errors.push(
+      s.gamesPerTeam >= teamCount
+        ? `Bei ${teamCount} Mannschaften gibt es keine ${s.gamesPerTeam} verschiedenen Gegner pro Team.`
+        : `${s.gamesPerTeam} Spiele pro Team gehen bei ${teamCount} Mannschaften nicht auf. Nimm eine gerade Zahl Spiele oder Mannschaften.`,
+    );
+  }
   if (s.intermediate) {
     const n = entryCount(s.intermediate.places, null, sizes);
     if (s.intermediate.places.length === 0) errors.push('Wähle, welche Plätze in die Zwischenrunde kommen.');
@@ -293,10 +304,11 @@ export function toFormat(s: BuilderState, teamCount: number, drawMode: DrawMode)
     phase: 0,
     color: 'neutral',
     entry: null,
-    groupCount: s.prelim === 'league' ? 1 : s.groupCount,
+    groupCount: s.prelim === 'groups' ? s.groupCount : 1,
     ...(s.prelim === 'groups' && s.groupSizes ? { groupSizes: [...s.groupSizes] } : {}),
-    doubleRoundRobin: s.doubleRoundRobin,
-    draw: s.prelim === 'league' ? 'manual' : drawMode,
+    doubleRoundRobin: s.prelim !== 'champions' && s.doubleRoundRobin,
+    ...(s.prelim === 'champions' ? { gamesPerTeam: s.gamesPerTeam } : {}),
+    draw: s.prelim === 'league' ? 'manual' : s.prelim === 'champions' ? 'random' : drawMode,
     fixedFields: s.prelim === 'groups' && s.fixedFields,
     ...minutes(s.prelimMinutes),
   };
@@ -350,7 +362,7 @@ export function toFormat(s: BuilderState, teamCount: number, drawMode: DrawMode)
         ...base,
         kind: 'knockout',
         size: n as KnockoutStage['size'],
-        pairing: r.best || s.prelim === 'league' ? 'seeded' : 'crossover',
+        pairing: r.best || s.prelim !== 'groups' ? 'seeded' : 'crossover',
         thirdPlace,
         allPlaces: r.form === 'knockout_all',
         drawDecider: s.drawDecider,
@@ -399,7 +411,7 @@ export function setFinalsMode(s: BuilderState, mode: FinalsMode, teamCount: numb
   if (mode === 'knockout') {
     const keep = s.finals[0];
     // Größter K.-o.-Baum, den die ersten Plätze aller Gruppen füllen.
-    const perGroup = groups === 1 ? Math.min(4, source[0] ?? 0) : 2;
+    const perGroup = groups > 1 ? 2 : s.prelim === 'champions' && teamCount >= 8 ? 8 : Math.min(4, source[0] ?? 0);
     const places = keep?.places.length ? keep.places : Array.from({ length: perGroup }, (_, i) => i + 1);
     return {
       ...next,
@@ -414,6 +426,19 @@ export function setFinalsMode(s: BuilderState, mode: FinalsMode, teamCount: numb
         },
       ],
     };
+  }
+  if (s.prelim === 'champions') {
+    // Blöcke aus der Tabelle: 1–8, 9–16, 17–20 bei 20 Teams, jeder spielt alle Plätze aus.
+    const finals: FinalRound[] = [];
+    let from = 1;
+    while (finals.length < MAX_FINAL_ROUNDS && teamCount - from + 1 >= 2) {
+      const left = teamCount - from + 1;
+      const size = left >= 8 ? 8 : left >= 4 ? 4 : 2;
+      const first = from;
+      finals.push({ ...TIER_PRESETS[finals.length]!, form: 'knockout_all', places: Array.from({ length: size }, (_, i) => first + i), best: null });
+      from += size;
+    }
+    return { ...next, finals };
   }
   // Gold/Silber/Bronze: je zwei Gruppenplätze pro Endrunde, solange die kleinste Gruppe reicht.
   const minSize = Math.min(...source);
@@ -450,7 +475,8 @@ export function entryText(r: Pick<FinalRound, 'places' | 'best'>, league = false
   const parts: string[] = [];
   if (r.places.length > 0) {
     const sorted = [...r.places].sort((a, b) => a - b);
-    const list = sorted.length === 1 ? `${sorted[0]}` : `${sorted.slice(0, -1).join(', ')} und ${sorted[sorted.length - 1]}`;
+    const isRange = sorted.length > 3 && sorted[sorted.length - 1]! - sorted[0]! === sorted.length - 1;
+    const list = isRange ? `${sorted[0]} bis ${sorted[sorted.length - 1]}` : sorted.length === 1 ? `${sorted[0]}` : `${sorted.slice(0, -1).join(', ')} und ${sorted[sorted.length - 1]}`;
     parts.push(`Platz ${list}`);
   }
   if (r.best) {

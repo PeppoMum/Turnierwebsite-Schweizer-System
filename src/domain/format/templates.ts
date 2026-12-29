@@ -51,6 +51,24 @@ function knockout(
   };
 }
 
+/** Champions-League-Modus: eine Tabelle, wenige Spiele pro Team, danach werden alle Plätze ausgespielt. */
+function championsLeague(gamesPerTeam: number): TournamentFormat {
+  const all = (id: string, name: string, color: KnockoutStage['color'], from: number, size: 4 | 8): KnockoutStage => ({
+    ...knockout(id, name, color, size, Array.from({ length: size }, (_, i) => from + i), { from, to: from + size - 1 }),
+    pairing: 'seeded',
+    allPlaces: true,
+  });
+  return {
+    ...format([
+      { ...groups(1), gamesPerTeam, fixedFields: false },
+      all('gold', 'Goldrunde', 'gold', 1, 8),
+      all('silber', 'Silberrunde', 'silver', 9, 8),
+      all('bronze', 'Bronzerunde', 'bronze', 17, 4),
+    ]),
+    tieBreakVariant: 'goals_first',
+  };
+}
+
 const groupPlace = (group: number, place: number): SlotRef => ({ kind: 'group_place', stageId: VORRUNDE, group, place });
 
 /** Platzierungsspiele „n. A gegen n. B“ für zwei Gruppen ab Gruppenplatz `fromPlace`. */
@@ -118,5 +136,17 @@ export const FORMAT_TEMPLATES: readonly FormatTemplate[] = [
         knockout('gold', 'Goldrunde', 'gold', 8, [1, 2], { from: 1, to: 8 }),
         knockout('silber', 'Silberrunde', 'silver', 8, [3, 4], { from: 9, to: 16 }),
       ]),
+  },
+  {
+    id: 't20cl3',
+    label: '20 Teams, Champions League mit 3 Spielen, dann alle Plätze',
+    teamCount: 20,
+    build: () => championsLeague(3),
+  },
+  {
+    id: 't20cl4',
+    label: '20 Teams, Champions League mit 4 Spielen, dann alle Plätze',
+    teamCount: 20,
+    build: () => championsLeague(4),
   },
 ];

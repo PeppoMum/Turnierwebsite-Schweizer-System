@@ -3,6 +3,7 @@
 // Die echten Paarungen und K.-o.-Schlüssel kommen später aus der Gruppen- bzw. K.-o.-Logik;
 // das Gerüst hat nur dieselbe Form (gleich viele Spiele, gleiche Reihenfolge-Abhängigkeiten).
 import type { GroupStage, SlotRef, StageConfig, TournamentFormat } from '../format/types';
+import { groupFixtures } from '../groups/fixtures';
 import { planTournamentDay, type DayPlan, type DayPlanConstraints, type StageMatchToPlan } from './stages';
 import type { ScheduleField } from './types';
 
@@ -72,8 +73,15 @@ function stageSkeleton(stage: StageConfig, n: number, seed: (i: number) => SlotR
 
   if (stage.kind === 'groups' || stage.kind === 'final_group') {
     const sizes = stage.kind === 'groups' ? groupSizesOf(stage, n) : [n];
+    const limit = stage.kind === 'groups' ? stage.gamesPerTeam : undefined;
     let offset = 0;
     sizes.forEach((size, g) => {
+      if (limit) {
+        const ids = Array.from({ length: size }, (_, i) => String(offset + i));
+        for (const f of groupFixtures(g, ids, false, limit)) add({ groupIndex: g, roundNumber: f.round, slotA: seed(Number(f.teamAId)), slotB: seed(Number(f.teamBId)) });
+        offset += size;
+        return;
+      }
       roundRobinRounds(size, stage.doubleRoundRobin).forEach((pairs, r) => {
         for (const [a, b] of pairs) add({ groupIndex: g, roundNumber: r + 1, slotA: seed(offset + a), slotB: seed(offset + b) });
       });
@@ -130,6 +138,7 @@ export function buildFormatSkeleton(format: TournamentFormat, teamCount: number)
 function gamesInStage(stage: StageConfig, n: number): { min: number; max: number } {
   switch (stage.kind) {
     case 'groups': {
+      if (stage.gamesPerTeam) return { min: stage.gamesPerTeam, max: stage.gamesPerTeam };
       const sizes = groupSizesOf(stage, n).filter((s) => s > 0);
       const f = stage.doubleRoundRobin ? 2 : 1;
       return { min: Math.min(...sizes) * f - f, max: Math.max(...sizes) * f - f };

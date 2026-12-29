@@ -55,7 +55,7 @@ export function buildStageMatches(format: TournamentFormat, teamCount: number, p
         groups.map((x) => x.length),
       );
       groups.forEach((ids, groupIndex) => {
-        for (const f of groupFixtures(groupIndex, ids, g.doubleRoundRobin)) {
+        for (const f of groupFixtures(groupIndex, ids, g.doubleRoundRobin, g.gamesPerTeam)) {
           if (slotOf)
             add({
               stageId: stage.id,

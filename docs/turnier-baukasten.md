@@ -16,6 +16,16 @@ Stand 29.10.2026, mit Phil abgestimmt. Ausführliche Beschreibung: Claude Doc �
   meldet, wenn die Regel nicht genau die Baumgröße ergibt.
 - Zwischenrunde (zweite Gruppenphase) und Lostöpfe sind von Anfang an dabei.
 - Schweizer System mit Endrunde danach: erst später, wenn überhaupt.
+- Champions-League-Modus (für den Pfingst-Cup 2027, 29.12.2026): alle in einer Tabelle, aber jedes Team spielt nur
+  `gamesPerTeam` Spiele gegen verschiedene Gegner (`groups`-Abschnitt mit `groupCount` 1). Die Gegner werden frei
+  ausgelost, ohne Lostöpfe: In der Jugend sagt die Stärke früherer Jahrgänge zu wenig. Teams × Spiele muss gerade
+  sein, sonst meldet es die Anlege-Prüfung. Danach Endrunden nach Tabellenplätzen (20 Teams: 1–8, 9–16, 17–20),
+  alle Plätze ausgespielt; ohne dritte Endrunde scheiden die Letzten aus.
+  - Tabelle nach Punkten pro Spiel wie im Schweizer System, damit ein Rückzug niemanden benachteiligt.
+    Vorschlag bei Gleichstand: Tordifferenz zuerst, weil sich die meisten Teams nicht begegnen.
+  - Viertelfinale nach Setzliste (1–8, 4–5, 2–7, 3–6). Gab es ein Spiel schon in der Vorrunde, bekommt die
+    Turnierleitung einen Hinweis und kann tauschen.
+  - Teams fehlen vor dem Anpfiff: „Gegner neu auslosen“, wenn es aufgeht, sonst „Lücke lassen“.
 
 ## Wertung
 
@@ -96,4 +106,4 @@ Stand 29.10.2026, mit Phil abgestimmt. Ausführliche Beschreibung: Claude Doc �
 
 8 Teams (2 Gruppen, Halbfinale, Platz 3, Platzierungsspiele 5 und 7), 10 Teams (wie 8, dazu Platz 9),
 12 Teams (3 Gruppen, Viertelfinale mit 2 besten Dritten), 16 Teams (4 Gruppen, Gold Platz 1+2, Silber Platz 3+4),
-20 Teams (wie 16, Fünfte ausgeschieden). Am häufigsten mit Endrunde: 10, 16, 20.
+20 Teams (wie 16, Fünfte ausgeschieden), 20 Teams Champions League mit 3 oder 4 Spielen und allen Plätzen. Am häufigsten mit Endrunde: 10, 16, 20.

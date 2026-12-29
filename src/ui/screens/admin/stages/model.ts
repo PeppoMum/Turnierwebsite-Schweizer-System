@@ -79,7 +79,7 @@ function computeStandings(d: TournamentData, format: TournamentFormat): Record<s
     const prev = stage.entry ? out[stage.entry.fromStageId] : undefined;
     const carry = stage.kind === 'groups' && stage.carryOverPoints && prev ? carryOverFrom(prev.groups) : undefined;
     out[stage.id] = calculateGroupStageStandings({
-      stage: { id: stage.id, doubleRoundRobin: stage.doubleRoundRobin, carryOverPoints: (stage as GroupStage).carryOverPoints },
+      stage: { id: stage.id, doubleRoundRobin: stage.doubleRoundRobin, carryOverPoints: (stage as GroupStage).carryOverPoints, gamesPerTeam: (stage as GroupStage).gamesPerTeam },
       groups: groupsOf(d, stage),
       teams: d.teams,
       matches: d.matches.filter((m) => m.teamAId && m.teamBId),
@@ -150,6 +150,21 @@ export function buildStageModel(d: TournamentData): StageModel | null {
   }
   for (const l of resolution.needsLot) openLots.push({ stageId: l.stageId, place: l.place, teamIds: l.teamIds });
   return { format, standings, resolution, placements, issues, openLots };
+}
+
+/**
+ * Champions-League-Modus: Endrunden-Spiele der ersten Runde, deren Teams sich schon in der Vorrunde getroffen
+ * haben. Die Turnierleitung kann sie tauschen, solange sie nicht angepfiffen sind.
+ */
+export function rematches(d: TournamentData, format: TournamentFormat): Match[] {
+  const first = format.stages[0];
+  if (first?.kind !== 'groups' || !first.gamesPerTeam) return [];
+  const pair = (m: Match) => [m.teamAId, m.teamBId].sort().join('|');
+  const played = new Set(d.matches.filter((m) => m.stageId === first.id && m.status === 'completed').map(pair));
+  const later = (s?: SlotRef) => s?.kind === 'winner' || s?.kind === 'loser';
+  return d.matches.filter(
+    (m) => m.stageId && m.stageId !== first.id && m.status === 'scheduled' && m.teamAId && m.teamBId && !later(m.slotA) && !later(m.slotB) && played.has(pair(m)),
+  );
 }
 
 // ---- Texte ----

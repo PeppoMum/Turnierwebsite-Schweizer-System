@@ -1,7 +1,7 @@
 // Schritt „Turnierform“: Vorlage, Mannschaftszahl, Vorrunde, Zwischenrunde, Endrunden, links die
 // Einstellungen, rechts (Handy: oben) die Live-Skizze. Entwurf „Turnier anlegen“, Seite „Ausgearbeitet“.
 import { FORMAT_TEMPLATES, TIE_BREAK_ORDER, type DrawDecider, type TieBreakVariant } from '../../../domain/format';
-import { GROUP_LOT_EXPLANATION, GROUP_TIE_BREAKER_LABELS, HEAD_TO_HEAD_EXPLANATION } from '../../../domain/groups';
+import { gamesPerTeamPossible, GROUP_LOT_EXPLANATION, GROUP_TIE_BREAKER_LABELS, HEAD_TO_HEAD_EXPLANATION } from '../../../domain/groups';
 import { uid } from '../../data/mockStore';
 import type { WizardDraft } from '../../data/types';
 import { Icon } from '../../components/Icon';
@@ -82,9 +82,9 @@ function withTeamCount(draft: WizardDraft, n: number): WizardDraft['teams'] {
   return draft.teams.filter((t) => !drop.has(t.id));
 }
 
-function TeamCounter({ draft, update }: Pick<FormatStepProps, 'draft' | 'update'>) {
+function TeamCounter({ draft, onChange }: { draft: WizardDraft; onChange: (n: number) => void }) {
   const n = activeTeams(draft).length;
-  const set = (v: number) => update({ teams: withTeamCount(draft, Math.max(2, Math.min(64, v))) });
+  const set = (v: number) => onChange(Math.max(2, Math.min(64, v)));
   return (
     <div className="wz-line">
       <label className="label" htmlFor="wz-teams" style={{ margin: 0 }}>
@@ -283,6 +283,12 @@ export function FormatStep(props: FormatStepProps) {
       intermediate: null,
       groupSizes: null,
     };
+    if (p === 'champions') {
+      const odd = teamCount % 2 === 1;
+      return setBuilder(
+        setFinalsMode({ ...base, gamesPerTeam: odd ? 4 : 3, doubleRoundRobin: false, placement: false, tieBreakVariant: 'goals_first' }, 'tiers', teamCount),
+      );
+    }
     const groupCount = p === 'league' ? 1 : Math.max(2, Math.min(base.groupCount === 1 ? 2 : base.groupCount, maxGroups));
     const next = {
       ...base,
@@ -299,6 +305,13 @@ export function FormatStep(props: FormatStepProps) {
     if (!t) return change({});
     setBuilder(fromFormat(t.build(), t.id));
     update({ teams: withTeamCount(draft, t.teamCount) });
+  };
+
+  const setTeamCount = (n: number) => {
+    update({ teams: withTeamCount(draft, n) });
+    // Champions League: Endrunden, die noch dem Vorschlag entsprechen, wachsen mit (12 Teams: 1–8 und 9–12).
+    const suggested = setFinalsMode(b, 'tiers', teamCount);
+    if (b.prelim === 'champions' && JSON.stringify(b.finals) === JSON.stringify(suggested.finals)) setBuilder(setFinalsMode(b, 'tiers', n));
   };
 
   const setGroupCount = (n: number) => {
@@ -349,7 +362,7 @@ export function FormatStep(props: FormatStepProps) {
         </select>
         <span className="small-text">Eine Vorlage füllt alles vor. Danach kannst du jede Einstellung ändern.</span>
       </div>
-      <TeamCounter draft={draft} update={update} />
+      <TeamCounter draft={draft} onChange={setTeamCount} />
 
       <div className="wz-sep" />
       <div className="stack tight">
@@ -361,6 +374,7 @@ export function FormatStep(props: FormatStepProps) {
           options={[
             { value: 'groups', label: 'Gruppen' },
             { value: 'league', label: 'Jeder gegen jeden' },
+            { value: 'champions', label: 'Champions League' },
             { value: 'swiss', label: 'Schweizer System' },
           ]}
         />
@@ -434,9 +448,27 @@ export function FormatStep(props: FormatStepProps) {
         </div>
       )}
 
+      {b.prelim === 'champions' && (
+        <div className="stack tight">
+          <span className="label">Spiele pro Team</span>
+          <div className="wz-chips" role="group" aria-label="Spiele pro Team">
+            {[2, 3, 4, 5, 6, 7, 8]
+              .filter((n) => n === b.gamesPerTeam || gamesPerTeamPossible(teamCount, n))
+              .map((n) => (
+                <button key={n} type="button" className="chip" aria-pressed={b.gamesPerTeam === n} onClick={() => change({ gamesPerTeam: n })}>
+                  {n}
+                </button>
+              ))}
+          </div>
+          <span className="small-text">
+            Alle stehen in einer Tabelle. Jedes Team spielt gegen {b.gamesPerTeam} verschiedene Gegner, die beim Anlegen frei ausgelost werden.
+          </span>
+        </div>
+      )}
+
       {b.prelim !== 'swiss' && (
         <>
-          <YesNo label="Hin- und Rückspiel" value={b.doubleRoundRobin} onChange={(v) => change({ doubleRoundRobin: v })} />
+          {b.prelim !== 'champions' && <YesNo label="Hin- und Rückspiel" value={b.doubleRoundRobin} onChange={(v) => change({ doubleRoundRobin: v })} />}
           {b.prelim === 'groups' && <YesNo label="Jede Gruppe auf festem Feld" value={b.fixedFields} onChange={(v) => change({ fixedFields: v })} />}
           <div className="stack tight">
             <span className="label">

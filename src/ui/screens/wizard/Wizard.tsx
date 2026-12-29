@@ -68,6 +68,9 @@ export function emptyDraft(): WizardDraft {
   };
 }
 
+/** Champions-League-Modus: immer frei ausgelost, auch wenn vorher Lostöpfe oder „Von Hand“ gewählt waren. */
+const leagueDraw = (draw: DrawState): DrawState => ({ ...draw, mode: 'random', manual: null });
+
 export function Wizard() {
   const service = useService();
   const [draft, setDraft] = useState<WizardDraft>(emptyDraft);
@@ -89,6 +92,8 @@ export function Wizard() {
   const teamIds = useMemo(() => activeTeams(draft).map((t) => t.id), [draft]);
   const groups = useMemo(() => {
     if (builder.prelim === 'league') return [teamIds];
+    // Eine Gruppe, zufällige Reihenfolge: aus ihr ergeben sich die Gegner (domain/groups/fixtures).
+    if (builder.prelim === 'champions') return currentGroups(leagueDraw(draw), teamIds, { groupCount: 1, groupSizes: null });
     if (builder.prelim !== 'groups' || teamIds.length < 2 * builder.groupCount) return null;
     return currentGroups(draw, teamIds, {
       groupCount: builder.groupCount,
@@ -134,7 +139,7 @@ export function Wizard() {
     try {
       const id = swiss
         ? await service.createTournament({ ...draft, format: undefined, groupDraws: undefined }, publish)
-        : await createFormatTournament(service, draft, builder, draw, groups ?? [], publish, {
+        : await createFormatTournament(service, draft, builder, builder.prelim === 'champions' ? leagueDraw(draw) : draw, groups ?? [], publish, {
             created: createdId,
             onCreated: setCreatedId,
           });

@@ -7,7 +7,7 @@ import { calculateGroupTable, type CarryOver, type GroupMatch, type GroupTable, 
 export type StageMatch = GroupMatch & Partial<Pick<StageMatchFields, 'stageId'>>;
 
 export interface GroupStageStandingsInput {
-  stage: Pick<GroupStage, 'id' | 'doubleRoundRobin' | 'carryOverPoints'>;
+  stage: Pick<GroupStage, 'id' | 'doubleRoundRobin' | 'carryOverPoints' | 'gamesPerTeam'>;
   /** Einteilung: pro Gruppe die Team-IDs. */
   groups: readonly (readonly string[])[];
   teams: readonly StandingsTeam[];
@@ -29,9 +29,10 @@ const FINAL: ReadonlySet<GroupMatch['status']> = new Set(['completed', 'not_play
 /**
  * Eine Gruppe ist fertig, wenn jedes Paar gewerteter Teams so oft gespielt hat wie vorgesehen
  * (einmal, bei Hin- und Rückspiel zweimal) und kein Spiel zwischen ihnen mehr offen ist.
- * Spiele gegen zurückgezogene Teams zählen nicht und halten die Gruppe nicht auf.
+ * Spiele gegen zurückgezogene Teams zählen nicht und halten die Gruppe nicht auf. Im Champions-League-Modus
+ * (`legs` = null) treffen sich nicht alle Paare; dort reicht, dass kein Spiel mehr offen ist.
  */
-function isGroupComplete(teamIds: readonly string[], matches: readonly GroupMatch[], ranked: ReadonlySet<string>, legs: number): boolean {
+function isGroupComplete(teamIds: readonly string[], matches: readonly GroupMatch[], ranked: ReadonlySet<string>, legs: number | null): boolean {
   const ids = teamIds.filter((id) => ranked.has(id));
   const done = new Map<string, number>();
   for (const m of matches) {
@@ -40,6 +41,7 @@ function isGroupComplete(teamIds: readonly string[], matches: readonly GroupMatc
     const key = m.teamAId < m.teamBId ? `${m.teamAId}\u0000${m.teamBId}` : `${m.teamBId}\u0000${m.teamAId}`;
     done.set(key, (done.get(key) ?? 0) + 1);
   }
+  if (legs === null) return done.size > 0;
   for (let i = 0; i < ids.length; i++) {
     for (let j = i + 1; j < ids.length; j++) {
       const a = ids[i]!;
@@ -55,7 +57,8 @@ export function calculateGroupStageStandings(input: GroupStageStandingsInput): G
   const ranked = new Set(input.teams.filter((t) => isRankedStatus(t.status)).map((t) => t.id));
   const stageMatches = input.matches.filter((m) => m.stageId === undefined || m.stageId === input.stage.id);
   const carryOver = input.stage.carryOverPoints ? input.carryOver : undefined;
-  const legs = input.stage.doubleRoundRobin ? 2 : 1;
+  const limited = !!input.stage.gamesPerTeam;
+  const legs = limited ? null : input.stage.doubleRoundRobin ? 2 : 1;
 
   const tables: GroupTable[] = [];
   const groupComplete: boolean[] = [];
@@ -64,7 +67,7 @@ export function calculateGroupStageStandings(input: GroupStageStandingsInput): G
     const matches = stageMatches.filter((m) => members.has(m.teamAId) && members.has(m.teamBId));
     // Unbekannte IDs (z. B. gelöschtes Team) werden wie zurückgezogene behandelt.
     const teams = teamIds.map((id) => teamById.get(id) ?? { id, name: id, status: 'inactive' as const });
-    tables.push(calculateGroupTable({ teams, matches, variant: input.variant, lots: input.lots, carryOver }));
+    tables.push(calculateGroupTable({ teams, matches, variant: input.variant, lots: input.lots, carryOver, perGame: limited }));
     groupComplete.push(isGroupComplete(teamIds, matches, ranked, legs));
   }
   return { stageId: input.stage.id, groups: tables.map((t) => t.rows), groupComplete, tables };

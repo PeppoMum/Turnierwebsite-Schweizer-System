@@ -6,17 +6,35 @@ import { href } from '../../../router';
 import { Dialog, Notice } from '../../../components/ui';
 import { Icon } from '../../../components/Icon';
 import type { AdminCtx } from '../AdminTournament';
-import { changeText, groupName, stageById, type OpenLot, type StageModel } from './model';
+import { changeText, groupName, matchTitle, rematches, stageById, type OpenLot, type StageModel } from './model';
 import './stages.css';
 
 export function StageNotices({ ctx, model }: { ctx: AdminCtx; model: StageModel }) {
   const { changes, locked } = model.resolution;
+  const again = rematches(ctx.data, model.format);
   return (
     <>
       {model.openLots.map((lot) => (
         <LotNotice key={`${lot.stageId}|${lot.groupIndex ?? ''}|${lot.place ?? ''}|${lot.teamIds.join(',')}`} ctx={ctx} model={model} lot={lot} />
       ))}
       {changes.some((c) => c.fromTeamId) && <FillNotice ctx={ctx} model={model} />}
+      {again.length > 0 && (
+        <div className="notice hint no-close" role="status">
+          <b>{again.length === 1 ? 'Ein Endrunden-Spiel gab es schon' : `${again.length} Endrunden-Spiele gab es schon`}</b>
+          {again.map((m) => (
+            <span key={m.id}>
+              {matchTitle(m, model.format)}: {ctx.teamName(m.teamAId)} gegen {ctx.teamName(m.teamBId)}
+            </span>
+          ))}
+          <span>Diese Teams haben schon in der Vorrunde gegeneinander gespielt. Du kannst vor dem Anpfiff den Gegner mit einem anderen Spiel tauschen.</span>
+          <span>
+            <a className="btn" href={href({ name: 'admin', id: ctx.data.tournament.id, tab: 'spielplan' })}>
+              <Icon name="shuffle" />
+              Im Spielplan tauschen
+            </a>
+          </span>
+        </div>
+      )}
       {locked.length > 0 && (
         <Notice tone="info" title="Gespielt ist gespielt">
           Nach einer Korrektur würden heute andere Teams in{' '}

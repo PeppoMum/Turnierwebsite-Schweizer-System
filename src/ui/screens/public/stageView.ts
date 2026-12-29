@@ -147,7 +147,11 @@ export function buildStageModel(view: PublicTournamentView): StageModel | null {
       ]);
     const prev = stage.kind === 'groups' && stage.entry ? standings[stage.entry.fromStageId] : undefined;
     const st = calculateGroupStageStandings({
-      stage: { id: stage.id, doubleRoundRobin: stage.doubleRoundRobin, carryOverPoints: stage.kind === 'groups' ? stage.carryOverPoints : false },
+      stage: {
+        id: stage.id,
+        doubleRoundRobin: stage.doubleRoundRobin,
+        ...(stage.kind === 'groups' ? { carryOverPoints: stage.carryOverPoints, gamesPerTeam: stage.gamesPerTeam } : {}),
+      },
       groups: groupIds,
       teams,
       matches: matches.filter((m) => m.teamAId && m.teamBId),

@@ -82,6 +82,11 @@ export interface GroupStage extends StageBase {
   /** Gruppengrößen, wenn von der gleichmäßigen Verteilung abgewichen wird. */
   groupSizes?: number[];
   doubleRoundRobin: boolean;
+  /**
+   * Champions-League-Modus: alle in einer Tabelle (`groupCount` 1), aber jedes Team spielt nur so viele
+   * Spiele gegen verschiedene Gegner. Fehlt = jeder gegen jeden.
+   */
+  gamesPerTeam?: number;
   draw: DrawMode;
   /** Jede Gruppe bleibt auf einem festen Feld, wenn genug Felder da sind. */
   fixedFields: boolean;

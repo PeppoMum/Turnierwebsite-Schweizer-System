@@ -11,6 +11,7 @@
 //   der Rest wie eben (Notlösung). Platzierungsspiele ohne Gegner werden zu Plätzen ohne Spiel.
 // Zeiten und Spielplan berechnet die Oberfläche mit src/domain/schedule; hier geht es nur um die Form.
 import { entryCount, evenGroupSizes, stageCapacity, stageTableSizes } from '../knockout/entry';
+import { gamesPerTeamPossible } from '../groups/fixtures';
 import { FORMAT_TEMPLATES } from './templates';
 import type {
   EntryRule,
@@ -461,6 +462,7 @@ export function reshapeSuggestions(input: ReshapeInput): ReshapeSuggestion[] {
   const current = input.groups.map((g) => g.filter((t) => !missing.has(t)));
   const oldSizes = input.groups.map((g) => g.length);
   const choices = input.choices ?? {};
+  const limit = first.gamesPerTeam;
   const out: ReshapeSuggestion[] = [];
 
   if (input.groupsStarted) {
@@ -495,7 +497,9 @@ export function reshapeSuggestions(input: ReshapeInput): ReshapeSuggestion[] {
     const moved = groups.flatMap((g, i) => g.filter((t) => !input.groups[i]!.includes(t)).map((t) => ({ team: t, to: i })));
     const short = sizes.flatMap((s, i) => (s < oldSizes[i]! ? [letter(i)] : []));
     const parts = [
-      short.length === 0
+      limit
+        ? 'Alle anderen Spiele bleiben. Die Spiele der Fehlenden fallen weg, ihre Gegner haben ein Spiel weniger. In der Tabelle zählen deshalb Punkte pro Spiel.'
+        : short.length === 0
         ? 'Die Gruppen bleiben, wie sie sind.'
         : `Die Gruppen bleiben. ${short.length === 1 ? `Gruppe ${short[0]} spielt` : `Die Gruppen ${short.join(' und ')} spielen`} mit weniger Teams, die Spiele der Fehlenden fallen weg.`,
       ...moved.map((m) => `Damit keine Gruppe nur 2 Teams hat, wechselt ein Team in Gruppe ${letter(m.to)}.`),
@@ -508,7 +512,7 @@ export function reshapeSuggestions(input: ReshapeInput): ReshapeSuggestion[] {
       groups,
       redraw: false,
       threeTeamStages: adapted.threeTeamStages,
-      notes: [matchesPerTeamText(sizes, first.doubleRoundRobin), ...adapted.notes],
+      notes: [...(limit ? [] : [matchesPerTeamText(sizes, first.doubleRoundRobin)]), ...adapted.notes],
       changedStageIds: adapted.changedStageIds,
     };
   })();
@@ -531,6 +535,23 @@ export function reshapeSuggestions(input: ReshapeInput): ReshapeSuggestion[] {
       redraw: true,
       threeTeamStages: adapted.threeTeamStages,
       notes: [matchesPerTeamText(sizes, first.doubleRoundRobin), ...adapted.notes],
+      changedStageIds: adapted.changedStageIds,
+    };
+  })();
+
+  // Champions-League-Modus: neu auslosen, wenn wieder alle gleich viele Spiele bekommen können.
+  const redrawLeague = (() => {
+    if (!limit || !gamesPerTeamPossible(remaining, limit)) return null;
+    const adapted = adaptFinals(input.format, [remaining], choices, oldSizes);
+    return {
+      kind: 'regroup' as const,
+      title: 'Gegner neu auslosen',
+      summary: `Alle Vorrundenspiele werden für ${remaining} Teams neu angesetzt.`,
+      format: adapted.format,
+      groups: current,
+      redraw: true,
+      threeTeamStages: adapted.threeTeamStages,
+      notes: [`Jedes Team hat wieder ${limit} Vorrundenspiele.`, ...adapted.notes],
       changedStageIds: adapted.changedStageIds,
     };
   })();
@@ -573,7 +594,7 @@ export function reshapeSuggestions(input: ReshapeInput): ReshapeSuggestion[] {
   })();
 
   const evenRegroup = regroup && regroup.groups.every((g) => g.length === regroup.groups[0]!.length);
-  const ordered = missing.size >= 3 ? [template, regroup, gap] : evenRegroup ? [regroup, gap] : [gap, regroup];
+  const ordered = limit ? [redrawLeague, gap] : missing.size >= 3 ? [template, regroup, gap] : evenRegroup ? [regroup, gap] : [gap, regroup];
   for (const s of ordered) if (s) out.push(s);
   return out.slice(0, 3);
 }

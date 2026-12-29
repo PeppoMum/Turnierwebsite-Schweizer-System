@@ -2,7 +2,7 @@
 export { evenGroupSizes, checkGroupSizes, groupSizesFor, groupLetter } from './sizes';
 export { drawRandom, drawWithPots, checkGroupAssignment } from './draw';
 export type { DrawCheck, DrawInput, GroupAssignment, PotDrawInput } from './draw';
-export { backToBackCount, groupFixtures, roundRobinRounds, stageFixtures } from './fixtures';
+export { backToBackCount, gamesPerTeamPossible, groupFixtures, roundRobinRounds, stageFixtures } from './fixtures';
 export type { GroupFixture } from './fixtures';
 export { calculateGroupTable, carryOverFrom } from './table';
 export type { CarryOver, GroupMatch, GroupTable, GroupTableInput, LotDecision } from './table';

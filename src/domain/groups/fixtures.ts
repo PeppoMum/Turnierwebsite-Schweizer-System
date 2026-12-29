@@ -99,12 +99,38 @@ function permutations(n: number): number[][] {
 /** Rückrunden mit höchstens so vielen Runden dürfen umgestellt werden (5 Runden = 120 Varianten). */
 const MAX_PERMUTED_ROUNDS = 5;
 
-/** Alle Spiele einer Gruppe in Spielfolge. */
-export function groupFixtures(groupIndex: number, teamIds: readonly string[], doubleRoundRobin = false): GroupFixture[] {
-  const first = roundRobinRounds(teamIds);
+/** Ob `teamCount` Teams alle genau `games` Spiele gegen verschiedene Gegner bekommen können. */
+export function gamesPerTeamPossible(teamCount: number, games: number): boolean {
+  return Number.isInteger(games) && games >= 1 && games < teamCount && (teamCount * games) % 2 === 0;
+}
+
+/**
+ * Champions-League-Modus: Runden, in denen jedes Team genau `games` Spiele gegen verschiedene Gegner hat.
+ * Die Auslosung steckt in der Reihenfolge von `teamIds`. Gerade Teamzahl: die ersten Runden des
+ * Kreisverfahrens. Ungerade: jeder gegen seine nächsten Nachbarn im Kreis, auf Runden verteilt. Geht es
+ * nicht auf (beides ungerade), haben einzelne Teams ein Spiel weniger.
+ */
+export function limitedRounds(teamIds: readonly string[], games: number): Pair[][] {
+  const n = teamIds.length;
+  if (n % 2 === 0 || !gamesPerTeamPossible(n, games)) return roundRobinRounds(teamIds).slice(0, games);
+  const rounds: Pair[][] = [];
+  for (let d = 1; d <= games / 2; d++) {
+    for (let i = 0; i < n; i++) {
+      const pair: Pair = [teamIds[i]!, teamIds[(i + d) % n]!];
+      const free = rounds.find((r) => !r.some((x) => shares(x, pair)));
+      if (free) free.push(pair);
+      else rounds.push([pair]);
+    }
+  }
+  return rounds;
+}
+
+/** Alle Spiele einer Gruppe in Spielfolge. `gamesPerTeam`: nur so viele Spiele pro Team (Champions-League-Modus). */
+export function groupFixtures(groupIndex: number, teamIds: readonly string[], doubleRoundRobin = false, gamesPerTeam?: number): GroupFixture[] {
+  const first = gamesPerTeam ? limitedRounds(teamIds, gamesPerTeam) : roundRobinRounds(teamIds);
   const second = first.map((pairs) => pairs.map(([a, b]): Pair => [b, a]));
   let best = orderRounds(first);
-  if (doubleRoundRobin) {
+  if (doubleRoundRobin && !gamesPerTeam) {
     // Bei kleinen Gruppen hilft eine andere Reihenfolge der Rückrunde gegen „direkt hintereinander“.
     const orders = second.length <= MAX_PERMUTED_ROUNDS ? permutations(second.length) : [[...second.keys()]];
     best = { rounds: [], cost: Infinity };

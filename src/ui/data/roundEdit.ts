@@ -3,6 +3,7 @@
 // Vorschau und gespeicherte Runde dieselben Zeiten haben.
 import { MeetingCounter, collectMeetings } from '../../domain/pairing';
 import { createWaveSchedule } from '../../domain/schedule';
+import { previewNextRound, roundTimes } from './logic';
 import type { PairingPreview, TournamentData } from './types';
 
 /** Feld und Anstoß eines Spiels der Vorschau, in der Reihenfolge von `preview.pairs`. */
@@ -147,6 +148,74 @@ export function slotClashes(d: TournamentData, slots: readonly RoundSlot[], labe
         out.push(`${label(i)} überschneidet sich auf ${fieldName(s.fieldId)} mit einem Spiel aus Runde ${m.roundNumber}.`);
       }
     });
+  }
+  return out;
+}
+
+/** Eine fertig geplante Runde, bereit zum Veröffentlichen. */
+export interface PlannedRound {
+  preview: PairingPreview;
+  startISO: string;
+  slots: RoundSlot[];
+}
+
+/** Daten so, als wäre die Runde schon veröffentlicht (nur für die weitere Planung). */
+function withRound(d: TournamentData, r: PlannedRound): TournamentData {
+  const roundId = `${d.tournament.id}-planned-r${r.preview.roundNumber}`;
+  const now = new Date().toISOString();
+  return {
+    ...d,
+    rounds: [
+      ...d.rounds,
+      {
+        id: roundId,
+        number: r.preview.roundNumber,
+        status: 'published',
+        mode: r.preview.mode,
+        plannedStartISO: r.slots.map((x) => x.startISO).sort()[0] ?? r.startISO,
+        generatedFromRevision: 0,
+        frozenPairings: true,
+      },
+    ],
+    matches: [
+      ...d.matches,
+      ...r.preview.pairs.map((p, i) => ({
+        id: `${roundId}-m${i + 1}`,
+        roundId,
+        roundNumber: r.preview.roundNumber,
+        teamAId: p.teamAId,
+        teamBId: p.teamBId,
+        fieldId: r.slots[i]?.fieldId,
+        waveIndex: r.slots[i]?.waveIndex,
+        startISO: r.slots[i]?.startISO,
+        durationMinutes: d.tournament.schedule.matchMinutes,
+        status: 'scheduled' as const,
+        revision: 1,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    ],
+    byes: r.preview.byeTeamId ? [...d.byes, { id: `${roundId}-bye`, roundId, teamId: r.preview.byeTeamId, reason: 'odd_team_count' as const }] : d.byes,
+  };
+}
+
+/**
+ * Vorab ausgeloste Runden: Wird eine Losrunde veröffentlicht, werden die übrigen Losrunden gleich
+ * mit ausgelost und eingeplant (ohne Wiederholungen, soweit möglich), damit alle Paarungen sofort
+ * feststehen. Schweizer Runden bleiben außen vor, sie brauchen Ergebnisse.
+ */
+export function followingDrawRounds(d: TournamentData, first: PlannedRound, seed: number = Date.now()): PlannedRound[] {
+  const out: PlannedRound[] = [];
+  if (first.preview.mode !== 'draw' || d.tournament.format) return out;
+  let cur = withRound(d, first);
+  for (let n = first.preview.roundNumber + 1; n <= Math.min(d.tournament.preDrawRounds, d.tournament.roundsTotal); n++) {
+    const preview = previewNextRound(cur, seed + n);
+    if (preview.mode !== 'draw' || preview.roundNumber !== n) break;
+    const startISO = roundTimes(cur).find((r) => r.number === n)?.startISO;
+    if (!startISO) break;
+    const next: PlannedRound = { preview, startISO, slots: planRound(cur, preview, startISO) };
+    out.push(next);
+    cur = withRound(cur, next);
   }
   return out;
 }

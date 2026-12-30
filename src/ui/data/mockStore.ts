@@ -3,7 +3,7 @@ import type { Match, Round, Team } from '../../domain';
 import { createFixtures } from './fixtures';
 import { zonedLocalToISO, type MatchPlacement } from '../../domain/schedule';
 import { previewNextRound, toPublicView } from './logic';
-import { planRound, type RoundSlot } from './roundEdit';
+import { followingDrawRounds, planRound, type PlannedRound, type RoundSlot } from './roundEdit';
 import type { TournamentService } from './service';
 import { assertDetails, checkedTeamName, detailsOf, movedStartISO, nextTeamId } from './details';
 import { undoCheck } from './undo';
@@ -499,11 +499,19 @@ export class MockTournamentStore implements TournamentService {
     startISO: string,
     slots?: RoundSlot[],
   ): Promise<void> {
+    const before = this.get(tid);
+    if (!before) return;
+    const first = { preview, startISO, slots: slots ?? planRound(before, preview, startISO) };
+    // Vorab ausgeloste Runden: die übrigen Losrunden gleich mit veröffentlichen.
+    for (const r of [first, ...followingDrawRounds(before, first)]) this.publishPlanned(tid, r, r === first);
+  }
+
+  private publishPlanned(tid: string, { preview, startISO, slots }: PlannedRound, makeCurrent: boolean): void {
     this.mutate(tid, (d) => {
       const roundId = `${tid}-r${preview.roundNumber}`;
       const now = nowISO();
       const s = d.tournament.schedule;
-      const planned = slots ?? planRound(d, preview, startISO);
+      const planned = slots;
       const round: Round = {
         id: roundId,
         number: preview.roundNumber,
@@ -536,7 +544,7 @@ export class MockTournamentStore implements TournamentService {
         });
       });
       if (preview.byeTeamId) d.byes.push({ id: `${roundId}-bye`, roundId, teamId: preview.byeTeamId, reason: 'odd_team_count' });
-      d.tournament.currentRound = preview.roundNumber;
+      if (makeCurrent) d.tournament.currentRound = preview.roundNumber;
       if (d.tournament.status === 'draft') {
         d.tournament.status = 'published';
         d.tournament.publishedAt = now;
@@ -546,14 +554,17 @@ export class MockTournamentStore implements TournamentService {
   }
 
   async closeCurrentRound(tid: string): Promise<void> {
+    let closed: number | undefined;
     this.mutate(tid, (d) => {
       const r = d.rounds.find((x) => x.number === d.tournament.currentRound);
       if (!r) return;
+      closed = r.number;
       r.status = 'closed';
       r.closedAt = nowISO();
+      // Ist die nächste Runde schon vorab ausgelost, geht es direkt mit ihr weiter.
+      if (d.rounds.some((x) => x.number === r.number + 1 && x.status !== 'draft' && x.status !== 'preview')) d.tournament.currentRound = r.number + 1;
     });
-    const t = this.get(tid)?.tournament;
-    if (t) this.log(tid, { action: 'round.close', targetType: 'round', targetId: `${tid}-r${t.currentRound}` });
+    if (closed !== undefined) this.log(tid, { action: 'round.close', targetType: 'round', targetId: `${tid}-r${closed}` });
   }
 
   async shiftFutureMatches(tid: string, deltaMinutes: number): Promise<number> {

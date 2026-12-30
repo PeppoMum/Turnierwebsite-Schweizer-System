@@ -215,7 +215,7 @@ function Schedule({ ctx }: { ctx: Ctx }) {
           </section>
         );
       })}
-      {view.tournament.currentRound < view.tournament.roundsTotal && (
+      {Math.max(view.tournament.currentRound, ...view.rounds.map((r) => r.number)) < view.tournament.roundsTotal && (
         <p className="muted">Die nächsten Runden werden nach dem Zwischenstand ausgelost und erscheinen nach und nach.</p>
       )}
     </>

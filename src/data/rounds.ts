@@ -156,6 +156,8 @@ export interface PublishRoundOptions {
    * Berechnung geändert). Standard: ablehnen.
    */
   allowStaleBasis?: boolean;
+  /** Vorab ausgeloste Folgerunde: freigeben, aber die laufende Runde (`currentRound`) nicht weiterzählen. */
+  keepCurrentRound?: boolean;
 }
 
 /**
@@ -260,7 +262,7 @@ export async function publishRound(
       }
 
       // Nur der Owner pflegt `currentRound` (erweiterte Helfer dürfen das Turnier nicht ändern).
-      if (gSnap.exists() && gSnap.data().role === 'owner' && round.number > tournament.currentRound) {
+      if (!options.keepCurrentRound && gSnap.exists() && gSnap.data().role === 'owner' && round.number > tournament.currentRound) {
         tx.update(tRef, {
           currentRound: round.number,
           revision: tournament.revision + 1,
@@ -283,9 +285,11 @@ export async function closeRound(
   try {
     await runTransaction(db, async (tx) => {
       const roundRef = paths.round(db, tid, roundId);
+      const tRef = paths.tournament(db, tid);
       const rSnap = await tx.get(roundRef);
       if (!rSnap.exists()) throw notFound('Die Runde');
       const round = rSnap.data();
+      const [tSnap, nextSnap] = await Promise.all([tx.get(tRef), tx.get(paths.round(db, tid, roundIdFor(round.number + 1)))]);
       if (round.status !== 'published' && round.status !== 'active') {
         throw new DataError('invalid_state', 'Nur freigegebene oder laufende Runden können geschlossen werden.');
       }
@@ -304,6 +308,12 @@ export async function closeRound(
       }
       writeAudit(db, tx, tid, actor, { action: 'round.close', targetType: 'round', targetId: roundId });
       tx.update(roundRef, { status: 'closed', closedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      // Ist die nächste Runde schon vorab ausgelost und freigegeben, geht es direkt mit ihr weiter.
+      const next = nextSnap.exists() ? nextSnap.data() : undefined;
+      const tournament = tSnap.exists() ? tSnap.data() : undefined;
+      if (tournament && next && next.status !== 'draft' && next.status !== 'preview' && tournament.currentRound < next.number) {
+        tx.update(tRef, { currentRound: next.number, revision: tournament.revision + 1, updatedAt: serverTimestamp() });
+      }
       tx.set(
         paths.publicRound(db, tid, roundId),
         { status: 'closed', updatedAt: serverTimestamp() },

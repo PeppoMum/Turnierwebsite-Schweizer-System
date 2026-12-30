@@ -1,4 +1,4 @@
-// „Endgültig löschen“ für archivierte Turniere, mit Sicherheitsabfrage (Name eintippen).
+// „Endgültig löschen“ für archivierte Turniere, mit Sicherheitsabfrage (zweiter Klick).
 import { useState } from 'react';
 import { useService } from '../data/context';
 import type { TournamentData } from '../data/types';
@@ -41,7 +41,6 @@ export function DeleteTournamentButton({ data, compact }: { data: TournamentData
       {open && (
         <DangerConfirm
           title="Turnier endgültig löschen?"
-          word="löschen"
           action="Ja, endgültig löschen"
           busy={busy}
           error={error}

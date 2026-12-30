@@ -119,6 +119,26 @@ describe('Bearbeiten und neu starten', () => {
     if (oldResult) expect(undoCheck(oldResult, after)).toMatchObject({ ok: false });
   });
 
+  it('Kinderfußball (keine öffentlichen Ergebnisse): Neustart und endgültiges Löschen klappen', async () => {
+    const kids = { ...swissDraft('kids-restart', 20), visibility: 'kids' as const, roundsTotal: 6 };
+    const tid = await owner.createTournament(kids, true);
+    const d = await waitFor(() => owner.get(tid)?.rounds[0]?.status === 'published' && owner.get(tid));
+    await owner.recordScore(tid, d.matches[0]!.id, 1, 1);
+    await owner.setMatchStatus(tid, d.matches[0]!.id, 'completed');
+    const played = await waitFor(() => owner.get(tid)?.matches.some((x) => x.status === 'completed') && owner.get(tid));
+    await restartFromWizard(owner, tid, draftFromTournament(played), swissBuilder(defaultBuilder()), initialDraw(), [], true);
+    await waitFor(() => {
+      const x = owner.get(tid);
+      return x && !!x.tournament.restartedAt && x.rounds[0]?.status === 'published' && x.matches.length > 0 && x.matches.every((m) => m.status === 'scheduled');
+    });
+    await owner.setArchived(tid, true);
+    await waitFor(() => owner.get(tid)?.tournament.status === 'archived');
+    await owner.deleteTournament(tid);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      expect((await getDoc(doc(ctx.firestore(), `tournaments/${tid}`))).exists()).toBe(false);
+    });
+  });
+
   it('Schweizer System: veröffentlichtes Spiel früher/später und auf ein anderes Feld verschieben', async () => {
     const tid = 'swiss-restart';
     const d = owner.get(tid)!;

@@ -20,9 +20,27 @@ import { paths } from './paths';
 
 const CHUNK = 400;
 
+/** Abgelehnt trotz Turnierleitung: dann fehlen fast sicher die neuen Schutzregeln in Firebase. */
+function explain(err: unknown, what: string): DataError {
+  const e = toDataError(err);
+  if (e.code !== 'permission_denied') return e;
+  return new DataError(
+    'permission_denied',
+    `Firebase hat das ${what} abgelehnt. Meist fehlen dann noch die neuen Schutzregeln: Bitte den Text aus „schutzregeln-neustart-loeschen.txt“ in Firebase unter Firestore > Regeln einfügen und veröffentlichen, dann noch einmal versuchen.`,
+    { cause: err },
+  );
+}
+
 async function refsOf(cols: Array<CollectionReference<unknown>>): Promise<Array<DocumentReference<unknown>>> {
   const snaps = await Promise.all(cols.map((c) => getDocs(c)));
   return snaps.flatMap((s) => s.docs.map((d) => d.ref));
+}
+
+/** Öffentliche Ergebnisse zu allen Spielen, ohne sie lesen zu müssen (Löschen eines fehlenden Dokuments ist erlaubt). */
+async function resultRefs(db: Firestore, tid: string): Promise<Array<DocumentReference<unknown>>> {
+  const [matches, pubMatches] = await Promise.all([getDocs(paths.matches(db, tid)), getDocs(paths.publicMatches(db, tid))]);
+  const ids = new Set([...matches.docs.map((d) => d.id), ...pubMatches.docs.map((d) => d.id)]);
+  return [...ids].map((id) => paths.publicResult(db, tid, id) as DocumentReference<unknown>);
 }
 
 async function deleteRefs(db: Firestore, refs: ReadonlyArray<DocumentReference<unknown>>): Promise<void> {
@@ -42,7 +60,8 @@ function playCollections(db: Firestore, tid: string): Array<CollectionReference<
     paths.stages(db, tid),
     paths.refereeing(db, tid),
     paths.publicMatches(db, tid),
-    paths.publicResults(db, tid),
+    // publicResults nicht auflisten: im Kindermodus dürfen auch Mitglieder sie nicht lesen (die Regeln
+    // lehnen dann die ganze Abfrage ab). Sie werden über die Spiel-IDs gelöscht, siehe resultRefs.
     paths.publicRounds(db, tid),
     paths.publicStages(db, tid),
   ] as Array<CollectionReference<unknown>>;
@@ -66,8 +85,9 @@ export interface RestartInput {
  */
 export async function restartTournamentData(db: Firestore, actor: Actor, tid: string, input: RestartInput): Promise<void> {
   try {
+    const results = await resultRefs(db, tid);
     const play = await refsOf(playCollections(db, tid));
-    await deleteRefs(db, [...play, paths.publicStandings(db, tid) as DocumentReference<unknown>]);
+    await deleteRefs(db, [...results, ...play, paths.publicStandings(db, tid) as DocumentReference<unknown>]);
 
     const batch = writeBatch(db);
     for (const id of input.removedTeamIds) batch.delete(paths.team(db, tid, id));
@@ -105,7 +125,7 @@ export async function restartTournamentData(db: Firestore, actor: Actor, tid: st
       } as UpdateData<TournamentDoc>);
     });
   } catch (err) {
-    throw toDataError(err);
+    throw explain(err, 'Neu starten');
   }
 }
 
@@ -123,6 +143,7 @@ export async function deleteTournamentData(db: Firestore, actor: Actor, tid: str
     if (data.status !== 'archived') throw new DataError('invalid_state', 'Nur archivierte Turniere lassen sich löschen.');
     if (data.ownerUid !== actor.uid) throw new DataError('permission_denied', 'Nur die Turnierleitung kann das Turnier löschen.');
 
+    const results = await resultRefs(db, tid);
     const sub = await refsOf([
       ...playCollections(db, tid),
       paths.teams(db, tid),
@@ -134,7 +155,7 @@ export async function deleteTournamentData(db: Firestore, actor: Actor, tid: str
       paths.publicAssets(db, tid),
     ] as Array<CollectionReference<unknown>>);
     const otherGrants = t.docs.filter((g) => g.id !== actor.uid).map((g) => g.ref as DocumentReference<unknown>);
-    await deleteRefs(db, [...sub, ...otherGrants, paths.publicStandings(db, tid) as DocumentReference<unknown>]);
+    await deleteRefs(db, [...results, ...sub, ...otherGrants, paths.publicStandings(db, tid) as DocumentReference<unknown>]);
     // Öffentliche Seite: nach den Unterlisten, sonst sähen Zuschauer kurz Reste.
     await deleteRefs(db, [paths.publicTournament(db, tid) as DocumentReference<unknown>]);
     // Verlauf zuletzt vor dem Turnier selbst (die Regeln erlauben das nur bei archivierten Turnieren).
@@ -146,6 +167,6 @@ export async function deleteTournamentData(db: Firestore, actor: Actor, tid: str
     batch.delete(paths.tournamentRef(db, actor.uid, tid));
     await batch.commit();
   } catch (err) {
-    throw toDataError(err);
+    throw explain(err, 'Löschen');
   }
 }

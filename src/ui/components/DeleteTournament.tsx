@@ -1,5 +1,5 @@
 // „Endgültig löschen“ für archivierte Turniere, mit Sicherheitsabfrage (zweiter Klick).
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useService } from '../data/context';
 import type { TournamentData } from '../data/types';
 import { navigate } from '../router';
@@ -12,9 +12,12 @@ export function DeleteTournamentButton({ data, compact }: { data: TournamentData
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false);
   if (t.status !== 'archived') return null;
   const results = data.matches.filter((m) => m.status === 'completed').length;
   const run = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -23,6 +26,7 @@ export function DeleteTournamentButton({ data, compact }: { data: TournamentData
       navigate({ name: 'dashboard' });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Das Löschen hat nicht geklappt.');
+      busyRef.current = false;
       setBusy(false);
     }
   };

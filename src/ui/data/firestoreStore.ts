@@ -3,7 +3,7 @@
 // Objekte liefern. Schreiben: über die Datenschicht in src/data (Transaktionen, Revision, Audit,
 // öffentliche Projektion). Gäste lesen ausschließlich die öffentliche Projektion.
 import type { Firestore } from 'firebase/firestore';
-import { deleteField, doc, getDoc, writeBatch } from 'firebase/firestore';
+import { deleteField, doc, getDoc, getDocFromServer, writeBatch } from 'firebase/firestore';
 import type { Bye, Field, Match, Round, Sponsor, Team, TieBreaker } from '../../domain';
 import { zonedLocalToISO, type MatchPlacement } from '../../domain/schedule';
 import {
@@ -1115,8 +1115,18 @@ export class FirestoreTournamentStore implements TournamentService {
     });
     await publishRoundData(this.db, actor, tid, roundId);
     if (d.tournament.status === 'draft') {
-      const fresh = await getDoc(paths.tournament(this.db, tid));
-      await setTournamentStatus(this.db, actor, tid, fresh.data()?.revision ?? d.tournament.revision, 'published');
+      // Revision frisch vom Server holen; ändert sich dazwischen noch etwas (z. B. ein zweiter Klick), nochmal versuchen.
+      for (let attempt = 1; ; attempt++) {
+        const fresh = await getDocFromServer(paths.tournament(this.db, tid)).catch(() => getDoc(paths.tournament(this.db, tid)));
+        const current = fresh.data();
+        if (current && current.status !== 'draft') break;
+        try {
+          await setTournamentStatus(this.db, actor, tid, current?.revision ?? d.tournament.revision, 'published');
+          break;
+        } catch (e) {
+          if (!(e instanceof DataError && e.code === 'revision_conflict') || attempt >= 4) throw e;
+        }
+      }
       await syncPublicTournament(this.db, tid, { isPublic: true });
     } else {
       // Rundenstand und Zeitwerte der öffentlichen Seite nachziehen.

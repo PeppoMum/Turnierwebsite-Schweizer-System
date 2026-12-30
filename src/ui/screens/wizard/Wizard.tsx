@@ -1,7 +1,7 @@
 // Assistent „Turnier anlegen“ (Spezifikation §4.2) mit Turnier-Baukasten (docs/turnier-baukasten.md).
 // Schritte: Grunddaten, Turnierform, Mannschaften, Gruppen auslosen (nur bei Gruppen), Felder und Zeiten,
 // Vorschau. Jederzeit zurück navigierbar. Schweizer System läuft wie bisher ohne `format`.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { checkGroupAssignment } from '../../../domain/groups';
 import { useService } from '../../data/context';
 import { uid } from '../../data/mockStore';
@@ -97,6 +97,7 @@ export function Wizard({ restart }: { restart?: TournamentData } = {}) {
   const [step, setStep] = useState(0);
   const [visited, setVisited] = useState(restart ? 99 : 0);
   const [confirmPublish, setConfirmPublish] = useState<boolean | null>(null);
+  const busyRef = useRef(false);
   const [errors, setErrors] = useState<StepErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -155,6 +156,9 @@ export function Wizard({ restart }: { restart?: TournamentData } = {}) {
       setConfirmPublish(publish);
       return;
     }
+    // Doppelklick: nur einmal speichern.
+    if (busyRef.current) return;
+    busyRef.current = true;
     setConfirmPublish(null);
     setSaving(true);
     setSaveError(null);
@@ -172,6 +176,7 @@ export function Wizard({ restart }: { restart?: TournamentData } = {}) {
           });
       navigate({ name: 'admin', id, tab: 'live' });
     } catch (e) {
+      busyRef.current = false;
       setSaving(false);
       setSaveError(e instanceof Error ? e.message : 'Das Speichern hat nicht geklappt. Bitte versuch es noch einmal.');
     }

@@ -94,7 +94,7 @@ import { undoCheck } from './undo';
 import { restartLosses, restartedData } from './restart';
 import { acceptStep, checkedRefereeName, checkedReport } from './referees';
 import { computeStandings, previewNextRound } from './logic';
-import { planRound, type RoundSlot } from './roundEdit';
+import { followingDrawRounds, planRound, type PlannedRound, type RoundSlot } from './roundEdit';
 import type { TournamentService } from './service';
 import {
   applyLayoutSnap,
@@ -863,7 +863,7 @@ export class FirestoreTournamentStore implements TournamentService {
         byes: [],
         assets: {},
       };
-      await this.publishPreview(tid, { ...data, resultsRevision: 0 }, previewNextRound(data), startISO);
+      await this.publishWithFollowing(tid, { ...data, resultsRevision: 0 }, previewNextRound(data), startISO);
     } else {
       await syncPublicTournament(db, tid, { isPublic: false });
     }
@@ -1073,7 +1073,31 @@ export class FirestoreTournamentStore implements TournamentService {
   previewNextRound = (tid: string, seed?: number): PairingPreview => previewNextRound(this.data(tid), seed);
 
   async publishRound(tid: string, preview: PairingPreview, startISO: string, slots?: RoundSlot[]): Promise<void> {
-    await this.publishPreview(tid, this.data(tid), preview, startISO, slots);
+    await this.publishWithFollowing(tid, this.data(tid), preview, startISO, slots);
+  }
+
+  private async publishWithFollowing(
+    tid: string,
+    d: TournamentData & { resultsRevision: number },
+    preview: PairingPreview,
+    startISO: string,
+    slots?: RoundSlot[],
+  ): Promise<void> {
+    let first: PlannedRound;
+    try {
+      first = { preview, startISO, slots: slots ?? planRound(d, preview, startISO) };
+    } catch (e) {
+      throw new DataError('invalid_state', e instanceof Error ? e.message : String(e));
+    }
+    // Vorab ausgeloste Runden: die übrigen Losrunden gleich mit auslosen und freigeben.
+    let more: PlannedRound[];
+    try {
+      more = followingDrawRounds(d, first);
+    } catch {
+      more = [];
+    }
+    await this.publishPreview(tid, d, preview, startISO, first.slots);
+    for (const r of more) await this.publishPreview(tid, d, r.preview, r.startISO, r.slots, true);
   }
 
   /** Felder/Wellen planen (oder von Hand gesetzte übernehmen), Vorschau speichern und freigeben. */
@@ -1083,6 +1107,7 @@ export class FirestoreTournamentStore implements TournamentService {
     preview: PairingPreview,
     startISO: string,
     manual?: RoundSlot[],
+    following = false,
   ): Promise<void> {
     const actor = this.actor();
     const s = d.tournament.schedule;
@@ -1113,8 +1138,10 @@ export class FirestoreTournamentStore implements TournamentService {
       }),
       byeTeamIds: preview.byeTeamId ? [preview.byeTeamId] : [],
     });
-    await publishRoundData(this.db, actor, tid, roundId);
-    if (d.tournament.status === 'draft') {
+    await publishRoundData(this.db, actor, tid, roundId, { keepCurrentRound: following });
+    if (following) {
+      await this.syncPublicIfShown(tid, 'published');
+    } else if (d.tournament.status === 'draft') {
       // Revision frisch vom Server holen; ändert sich dazwischen noch etwas (z. B. ein zweiter Klick), nochmal versuchen.
       for (let attempt = 1; ; attempt++) {
         const fresh = await getDocFromServer(paths.tournament(this.db, tid)).catch(() => getDoc(paths.tournament(this.db, tid)));
@@ -1137,6 +1164,8 @@ export class FirestoreTournamentStore implements TournamentService {
   async closeCurrentRound(tid: string): Promise<void> {
     const d = this.data(tid);
     await closeRound(this.db, this.actor(), tid, roundIdFor(d.tournament.currentRound));
+    // Rundenstand der öffentlichen Seite nachziehen (vorab ausgeloste Folgerunde läuft jetzt).
+    await this.syncPublicIfShown(tid, d.tournament.status);
   }
 
   shiftFutureMatches(tid: string, deltaMinutes: number): Promise<number> {

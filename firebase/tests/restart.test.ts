@@ -219,3 +219,38 @@ describe('Archivierte Turniere endgültig löschen', () => {
     expect(owner.get('swiss-restart')).toBeTruthy();
   });
 });
+
+describe('Vorab ausgeloste Runden', () => {
+  it('Neustart mit 3 Losrunden: alle drei Runden stehen sofort fest, auch für Zuschauer', async () => {
+    const tid = await owner.createTournament(swissDraft('swiss-predraw', 8), false);
+    const d = await waitFor(() => owner.get(tid));
+    const draft = draftFromTournament(d);
+    draft.roundsTotal = 5;
+    draft.preDrawRounds = 3;
+    draft.visibility = 'kids';
+    await restartFromWizard(owner, tid, draft, swissBuilder(defaultBuilder()), initialDraw(), [], true);
+
+    const after = await waitFor(() => {
+      const x = owner.get(tid);
+      return x && x.rounds.length === 3 && x.rounds.every((r) => r.status === 'published') && x.matches.length === 12 && x.tournament.status === 'published' && x;
+    });
+    expect(after.tournament.currentRound).toBe(1);
+    const keys = after.matches.map((m) => [m.teamAId, m.teamBId].sort().join('|'));
+    expect(new Set(keys).size).toBe(12);
+
+    const fresh = new FirestoreTournamentStore(dbFor(env, null), fixed(null));
+    const pub = await waitFor(() => {
+      const v = fresh.getPublic(tid);
+      return v && v.rounds.length === 3 && v.matches.length === 12 && v;
+    });
+    expect(pub.tournament.currentRound).toBe(1);
+    fresh.dispose();
+
+    // Runde 1 fertig und abgeschlossen: es geht direkt mit Runde 2 weiter.
+    for (const m of after.matches.filter((x) => x.roundNumber === 1)) await owner.setMatchStatus(tid, m.id, 'completed');
+    await waitFor(() => owner.get(tid)?.matches.filter((x) => x.roundNumber === 1).every((x) => x.status === 'completed'));
+    await owner.closeCurrentRound(tid);
+    const t2 = await waitFor(() => owner.get(tid)?.tournament.currentRound === 2 && owner.get(tid));
+    expect(t2.rounds.find((r) => r.number === 1)?.status).toBe('closed');
+  });
+});

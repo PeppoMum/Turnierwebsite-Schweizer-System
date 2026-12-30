@@ -27,6 +27,7 @@ function scoreB(m: Match): string {
 export function ScheduleTab({ ctx }: { ctx: AdminCtx }) {
   const { data } = ctx;
   const t = data.tournament;
+  const drawnUpTo = Math.max(t.currentRound, ...data.rounds.map((r) => r.number));
   const [filter, setFilter] = useScheduleFilter();
   const [moving, setMoving] = useState<Match | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -168,9 +169,11 @@ export function ScheduleTab({ ctx }: { ctx: AdminCtx }) {
         );
       })}
       {moving && <SwissMoveDialog ctx={ctx} match={moving} onClose={() => setMoving(null)} />}
-      {t.currentRound < t.roundsTotal && (
+      {drawnUpTo < t.roundsTotal && (
         <p className="muted">
-          Runde {t.currentRound + 1} bis {t.roundsTotal} werden nach dem jeweiligen Tabellenstand gepaart und erscheinen nach und nach.
+          {drawnUpTo + 1 === t.roundsTotal
+            ? `Runde ${t.roundsTotal} wird nach dem Tabellenstand gepaart und erscheint, sobald die Runde davor abgeschlossen ist.`
+            : `Runde ${drawnUpTo + 1} bis ${t.roundsTotal} werden nach dem jeweiligen Tabellenstand gepaart und erscheinen nach und nach.`}
         </p>
       )}
     </>

@@ -240,6 +240,16 @@ export function RoundPreviewDialog({
         </button>
       )}
       {error && <Notice tone="warn" title="Nicht veröffentlicht">{error}</Notice>}
+      {preview.mode === 'draw' && !t.format && preview.roundNumber < Math.min(t.preDrawRounds, t.roundsTotal) && (
+        <Notice tone="hint" title={
+            preview.roundNumber + 1 === Math.min(t.preDrawRounds, t.roundsTotal)
+              ? `Runde ${preview.roundNumber + 1} wird gleich mit ausgelost`
+              : `Runde ${preview.roundNumber + 1} bis ${Math.min(t.preDrawRounds, t.roundsTotal)} werden gleich mit ausgelost`
+          }>
+          Du hast {t.preDrawRounds} vorab ausgeloste Runden eingestellt. Beim Veröffentlichen stehen deshalb alle Paarungen bis Runde{' '}
+          {Math.min(t.preDrawRounds, t.roundsTotal)} sofort fest, möglichst ohne doppelte Begegnungen.
+        </Notice>
+      )}
       <span className="small-text">Erst mit „Runde veröffentlichen“ sehen Zuschauer die Paarungen. Danach ändern sie sich nicht mehr von selbst.</span>
       <div className="row">
         <button type="button" className="btn pri" disabled={busy || !startISO || !!planError || clashes.length > 0} onClick={publish}>

@@ -216,6 +216,21 @@ h3,
   border-color: var(--r);
 }
 
+/* Endgültig löschen: kräftig rot, erst nach der Bestätigung klickbar */
+.btn.danger {
+  background: #d62020;
+  border-color: #d62020;
+  color: #fff;
+  font-weight: 700;
+}
+
+.btn.danger:disabled {
+  background: transparent;
+  border-color: var(--ln);
+  color: var(--mu);
+  cursor: not-allowed;
+}
+
 .btn.compact {
   height: var(--ctl-s);
   font-size: 13px;

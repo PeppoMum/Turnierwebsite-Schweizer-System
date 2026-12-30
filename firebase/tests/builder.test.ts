@@ -261,12 +261,13 @@ describe('Turnier-Baukasten in Firestore', () => {
     expect(pub).toMatchObject({ decidedBy: 'walkover', walkoverWinner: 'B' });
   });
 
-  it('Turnierleitung darf angepfiffene Spiele nicht löschen, offene Baukasten-Spiele schon', async () => {
+  it('nur die Turnierleitung darf Spiele löschen (auch angepfiffene, für „Bearbeiten und neu starten“)', async () => {
     const d = owner.get(TID)!;
     const live = d.matches.find((m) => m.status === 'live')!;
     const open = d.matches.find((m) => m.status === 'scheduled' && m.stageId)!;
+    await assertFails(deleteDoc(doc(dbFor(env, HELPER), `tournaments/${TID}/matches/${live.id}`)));
     const db = dbFor(env, OWNER);
-    await assertFails(deleteDoc(doc(db, `tournaments/${TID}/matches/${live.id}`)));
+    await assertSucceeds(deleteDoc(doc(db, `tournaments/${TID}/matches/${live.id}`)));
     await assertSucceeds(deleteDoc(doc(db, `tournaments/${TID}/matches/${open.id}`)));
   });
 });

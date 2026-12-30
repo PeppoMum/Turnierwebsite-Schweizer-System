@@ -421,6 +421,10 @@ function checkRoundClose(e: HistoryEntry, data: TournamentData): UndoCheck | nul
  */
 export function undoCheck(e: HistoryEntry, data: TournamentData, newest = true): UndoCheck | null {
   const t = data.tournament;
+  if (e.action === 'tournament.restart') return { ok: false, reason: 'Ein Neustart lässt sich nicht rückgängig machen.' };
+  if (t.restartedAt && e.atISO < t.restartedAt && subjectOf(e)) {
+    return { ok: false, reason: 'Das war vor dem Neustart des Turniers.' };
+  }
   if (e.action === 'round.publish') {
     return { ok: false, reason: 'Ausgeloste Runden bleiben, weil die Paarungen schon öffentlich sind.' };
   }

@@ -38,6 +38,15 @@ export interface TournamentService {
 
   createTournament(draft: WizardDraft, publish: boolean): Promise<string>;
   duplicateTournament(id: string): Promise<string>;
+  /**
+   * „Bearbeiten und neu starten“: dasselbe Turnier (gleicher Link) mit den Angaben aus dem Assistenten
+   * zurücksetzen. Alle Runden, Spiele, Ergebnisse, Freilose, Lose und Schiri-Einteilungen werden gelöscht;
+   * Mannschaften, Felder und Sponsoren werden abgeglichen (gleiche IDs bleiben). Danach ist das Turnier ein
+   * Entwurf ohne Spiele – den Spielplan legt der Assistent wie beim Anlegen an. Helfer, Schiris und Links bleiben.
+   */
+  restartTournament(tid: string, draft: WizardDraft): Promise<void>;
+  /** Archiviertes Turnier endgültig löschen (nur Turnierleitung). Nicht rückgängig zu machen. */
+  deleteTournament(id: string): Promise<void>;
   setArchived(id: string, archived: boolean): Promise<void>;
   setVisibility(id: string, visibility: Visibility): Promise<void>;
   /** Helferlink ohne Anmeldung ein- oder ausschalten; „renew“ ersetzt ihn, der alte gilt dann nicht mehr. */

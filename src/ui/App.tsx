@@ -135,6 +135,7 @@ function AdminRoute({ id, tab, accountItems }: { id: string; tab: AdminTab; acco
     { key: 'print', label: 'Drucken oder PDF', icon: 'print', href: href({ name: 'print', id }) },
     { key: 'verlauf', label: 'Verlauf', icon: 'clock', href: href({ name: 'admin', id, tab: 'verlauf' }), active: tab === 'verlauf' },
     { key: 'schiris', label: 'Schiris', icon: 'ball', href: href({ name: 'admin', id, tab: 'schiris' }), active: tab === 'schiris' },
+    { key: 'bearbeiten', label: 'Bearbeiten und neu starten', icon: 'settings', href: href({ name: 'admin', id, tab: 'bearbeiten' }), active: tab === 'bearbeiten' },
     { key: 'list', label: 'Alle Turniere', icon: 'trophy', href: href({ name: 'dashboard' }) },
     ...accountItems,
   ];

@@ -6,11 +6,14 @@ import { checkGroupAssignment } from '../../../domain/groups';
 import { useService } from '../../data/context';
 import { uid } from '../../data/mockStore';
 import type { WizardDraft } from '../../data/types';
-import { navigate } from '../../router';
+import { href, navigate } from '../../router';
+import { draftFromTournament } from '../../data/restart';
+import type { TournamentData } from '../../data/types';
+import { RestartConfirm } from './RestartConfirm';
 import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/ui';
-import { defaultBuilder, type BuilderState } from './builder';
-import { createFormatTournament } from './create';
+import { defaultBuilder, fromFormat, swissBuilder, type BuilderState } from './builder';
+import { createFormatTournament, restartFromWizard } from './create';
 import { currentGroups, initialDraw, type DrawState } from './draw';
 import { DrawStep } from './DrawStep';
 import { FormatStep } from './FormatStep';
@@ -68,13 +71,32 @@ export function emptyDraft(): WizardDraft {
   };
 }
 
-export function Wizard() {
+/** Assistent mit den Angaben eines bestehenden Turniers (für „Bearbeiten und neu starten“). */
+function initialFrom(d: TournamentData): { draft: WizardDraft; builder: BuilderState; draw: DrawState } {
+  const draft = draftFromTournament(d);
+  const format = d.tournament.format;
+  const builder = format ? fromFormat(format) : swissBuilder(defaultBuilder());
+  const first = format?.stages[0];
+  const saved = first ? d.groupDraws?.find((g) => g.stageId === first.id) : undefined;
+  const draw = initialDraw();
+  if (saved) {
+    draw.mode = saved.mode;
+    if (saved.seed !== undefined) draw.seed = saved.seed;
+    saved.pots?.forEach((pot, i) => pot.forEach((id) => (draw.pots[id] = i + 1)));
+    draw.manual = saved.groups.map((g) => [...g]);
+  }
+  return { draft, builder, draw };
+}
+
+export function Wizard({ restart }: { restart?: TournamentData } = {}) {
   const service = useService();
-  const [draft, setDraft] = useState<WizardDraft>(emptyDraft);
-  const [builder, setBuilder] = useState<BuilderState>(defaultBuilder);
-  const [draw, setDraw] = useState<DrawState>(initialDraw);
+  const [init] = useState(() => (restart ? initialFrom(restart) : null));
+  const [draft, setDraft] = useState<WizardDraft>(() => init?.draft ?? emptyDraft());
+  const [builder, setBuilder] = useState<BuilderState>(() => init?.builder ?? defaultBuilder());
+  const [draw, setDraw] = useState<DrawState>(() => init?.draw ?? initialDraw());
   const [step, setStep] = useState(0);
-  const [visited, setVisited] = useState(0);
+  const [visited, setVisited] = useState(restart ? 99 : 0);
+  const [confirmPublish, setConfirmPublish] = useState<boolean | null>(null);
   const [errors, setErrors] = useState<StepErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -122,16 +144,26 @@ export function Wizard() {
     window.scrollTo(0, 0);
   };
 
-  const save = async (publish: boolean) => {
+  const save = async (publish: boolean, confirmed = false) => {
     const firstBad = allErrors.findIndex((e) => Object.keys(e).length > 0);
     if (firstBad >= 0) {
       setStep(firstBad);
       setErrors(allErrors[firstBad]!);
       return;
     }
+    if (restart && !confirmed) {
+      setConfirmPublish(publish);
+      return;
+    }
+    setConfirmPublish(null);
     setSaving(true);
     setSaveError(null);
     try {
+      if (restart) {
+        await restartFromWizard(service, restart.tournament.id, draft, builder, draw, groups ?? [], publish);
+        navigate({ name: 'admin', id: restart.tournament.id, tab: 'live' });
+        return;
+      }
       const id = swiss
         ? await service.createTournament({ ...draft, format: undefined, groupDraws: undefined }, publish)
         : await createFormatTournament(service, draft, builder, draw, groups ?? [], publish, {
@@ -153,8 +185,15 @@ export function Wizard() {
   return (
     <div className="page wz">
       <div className="page-head">
-        <h1 className="page-title">Turnier anlegen</h1>
+        <h1 className="page-title">{restart ? 'Turnier bearbeiten und neu starten' : 'Turnier anlegen'}</h1>
       </div>
+      {restart && (
+        <Notice tone="warn" title="Du bearbeitest ein bestehendes Turnier">
+          Ändere hier alles, was du möchtest. Erst beim Speichern wird das Turnier neu gestartet: Alle Spiele und Ergebnisse werden dann gelöscht und
+          der Spielplan neu gebaut. Link, QR-Code, Helfer und Schiris bleiben. Bis dahin ändert sich nichts.{' '}
+          <a href={href({ name: 'admin', id: restart.tournament.id, tab: 'einstellungen' })}>Abbrechen</a>
+        </Notice>
+      )}
       <nav className="steps" aria-label="Schritte">
         {steps.map((id, i) => (
           <button
@@ -215,7 +254,7 @@ export function Wizard() {
           </button>
         ) : (
           <button type="button" className="btn pri" disabled={saving} onClick={() => save(true)}>
-            {saving ? 'Speichert …' : 'Turnier veröffentlichen'}
+            {saving ? 'Speichert …' : restart ? 'Neu starten und veröffentlichen' : 'Turnier veröffentlichen'}
           </button>
         )}
         {step > 0 && (
@@ -225,9 +264,12 @@ export function Wizard() {
         )}
         <span className="spacer phone-hide" />
         <button type="button" className="btn" disabled={saving} onClick={() => save(false)}>
-          Als Entwurf speichern
+          {restart ? 'Neu starten als Entwurf' : 'Als Entwurf speichern'}
         </button>
       </div>
+      {restart && confirmPublish !== null && (
+        <RestartConfirm data={restart} publish={confirmPublish} onCancel={() => setConfirmPublish(null)} onConfirm={() => save(confirmPublish, true)} />
+      )}
     </div>
   );
 }

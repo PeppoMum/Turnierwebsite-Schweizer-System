@@ -54,6 +54,10 @@ export function describeHistory(entries: HistoryEntry[], data: TournamentData, m
     switch (e.action) {
       case 'tournament.create':
         return { text: 'Turnier angelegt' };
+      case 'tournament.restart': {
+        const results = num(before.results) ?? 0;
+        return { text: `Turnier bearbeitet und neu gestartet${results > 0 ? ` (${results === 1 ? 'ein Ergebnis' : `${results} Ergebnisse`} gelöscht)` : ''}` };
+      }
       case 'tournament.update': {
         const parts: string[] = [];
         const changed = (k: string) => k in after && before[k] !== after[k];

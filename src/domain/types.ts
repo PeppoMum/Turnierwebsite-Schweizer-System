@@ -79,6 +79,8 @@ export interface Tournament {
   format?: TournamentFormat;
   publishedAt?: string;
   finishedAt?: string;
+  /** Zuletzt über „Bearbeiten und neu starten“ zurückgesetzt; ältere Verlaufseinträge sind nicht mehr rückgängig machbar. */
+  restartedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -12,10 +12,10 @@ export type Route =
   | { name: 'referee'; tid: string; linkId: string }
   | { name: 'notFound' };
 
-export type AdminTab = 'live' | 'spielplan' | 'tabelle' | 'teams' | 'einstellungen' | 'verlauf' | 'schiris';
+export type AdminTab = 'live' | 'spielplan' | 'tabelle' | 'teams' | 'einstellungen' | 'verlauf' | 'schiris' | 'bearbeiten';
 export type PublicTab = 'aktuell' | 'spielplan' | 'team' | 'tabelle' | 'gruppen' | 'endrunde';
 
-const ADMIN_TABS: AdminTab[] = ['live', 'spielplan', 'tabelle', 'teams', 'einstellungen', 'verlauf', 'schiris'];
+const ADMIN_TABS: AdminTab[] = ['live', 'spielplan', 'tabelle', 'teams', 'einstellungen', 'verlauf', 'schiris', 'bearbeiten'];
 const PUBLIC_TABS: PublicTab[] = ['aktuell', 'spielplan', 'team', 'tabelle', 'gruppen', 'endrunde'];
 
 export function parseHash(hash: string): Route {

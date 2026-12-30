@@ -14,6 +14,7 @@ export function toTournament(id: string, d: TournamentDoc): Tournament & { resul
     id,
     publishedAt: iso(d.publishedAt),
     finishedAt: iso(d.finishedAt),
+    restartedAt: iso(d.restartedAt),
     createdAt: iso(d.createdAt) ?? '',
     updatedAt: iso(d.updatedAt) ?? '',
   };

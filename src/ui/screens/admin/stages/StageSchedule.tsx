@@ -14,6 +14,7 @@ import type { AdminCtx } from '../AdminTournament';
 
 import { STAGE_COLOR, buildStageModel, durationNote, editableMatches, groupByTime, useFieldOrder, matchTitle, resultText, scheduleCheckOptions, sideText, stageById, winnerSide } from './model';
 import { CompactNotice } from './Compact';
+import { OrderButtons, playOrder } from '../Reorder';
 import './stages.css';
 
 type Pick = { kind: 'match'; matchId: string } | { kind: 'side'; matchId: string; side: 'A' | 'B' } | null;
@@ -34,6 +35,7 @@ export function StageSchedule({ ctx }: { ctx: AdminCtx }) {
   const [moving, setMoving] = useState<Match | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
   if (!model) return null;
   const format = model.format;
   const canEdit = t.status !== 'finished' && t.status !== 'archived';
@@ -48,6 +50,7 @@ export function StageSchedule({ ctx }: { ctx: AdminCtx }) {
   for (const issue of model.issues) for (const id of issue.matchIds) warned.set(id, [...(warned.get(id) ?? []), issue.message]);
 
   const editable = editableMatches(data);
+  const order = playOrder(all, fieldOrder);
   const options = scheduleCheckOptions(data);
   const name = (m: Match, side: 'A' | 'B') => sideText(m, side, format, ctx.teamName);
   const byId = (id: string) => data.matches.find((m) => m.id === id)!;
@@ -99,12 +102,14 @@ export function StageSchedule({ ctx }: { ctx: AdminCtx }) {
 
       {canEdit && (
         <span className="small-text">
-          Tauschen geht bei Spielen, die noch nicht angepfiffen sind: am Computer ein Spiel auf ein anderes ziehen, oder auf „Tauschen“ drücken
-          und das Ziel antippen. Tippst du ein Team an, tauschst du nur dieses Team mit einem Team aus einem anderen Spiel.
+          Verschieben geht bei Spielen, die noch nicht angepfiffen sind: Mit den Pfeilen rutscht ein Spiel einen Platz früher oder später (es tauscht
+          Uhrzeit und Feld mit dem Nachbarspiel). Am Computer kannst du ein Spiel auch auf ein anderes ziehen, oder auf „Tauschen“ drücken und das
+          Ziel antippen. Tippst du ein Team an, tauschst du nur dieses Team mit einem Team aus einem anderen Spiel.
         </span>
       )}
 
       {canEdit && <CompactNotice ctx={ctx} />}
+      {orderError && <Notice tone="warn" title={orderError} />}
 
       {model.issues.length > 0 && (
         <Notice tone="hint" title={model.issues.length === 1 ? 'Eine Warnung' : `${model.issues.length} Warnungen`}>
@@ -245,6 +250,7 @@ export function StageSchedule({ ctx }: { ctx: AdminCtx }) {
                   </div>
                   {open && !pick && (
                     <div className="acts">
+                      <OrderButtons tid={t.id} order={order} match={m} label={`${name(m, 'A')} gegen ${name(m, 'B')}`} onError={setOrderError} />
                       <button type="button" className="btn compact" onClick={() => setPick({ kind: 'match', matchId: m.id })}>
                         <Icon name="shuffle" />
                         Tauschen mit …

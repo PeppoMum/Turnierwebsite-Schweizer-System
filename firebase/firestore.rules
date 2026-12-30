@@ -253,8 +253,8 @@ service cloud.firestore {
             && request.resource.data.resultsRevision == resource.data.resultsRevision + 1)
         );
 
-      // Kein Hard-Delete: Turniere werden archiviert (§9).
-      allow delete: if false;
+      // Endgültig löschen nur archivierte Turniere, nur die Turnierleitung (vorher alle Unterlisten).
+      allow delete: if isOwner(tid) && resource.data.status == 'archived';
 
       // ---------- Stammdaten ----------
 
@@ -301,7 +301,8 @@ service cloud.firestore {
             && resource.data.status == 'preview'
             && request.resource.data.status == 'published'
             && onlyChanges(['status', 'publishedAt', 'updatedAt']));
-        allow delete: if isOwner(tid) && resource.data.status in ['draft', 'preview'];
+        // Turnierleitung: auch freigegebene Runden („Bearbeiten und neu starten“, Turnier löschen).
+        allow delete: if isOwner(tid);
       }
 
       // ---------- Spiele ----------
@@ -417,10 +418,9 @@ service cloud.firestore {
           && (!resultRelevantChange() || resultsCounterBumped(tid))
           && matchChangeAllowed(tid, myRole(tid));
 
-        // Baukasten: ein neuer Spielplan ersetzt noch nicht angepfiffene Spiele.
-        allow delete: if isOwner(tid)
-          && (resource.data.status == 'draft'
-              || (resource.data.get('stageId', null) != null && resource.data.status == 'scheduled'));
+        // Turnierleitung: ein neuer Spielplan ersetzt noch nicht angepfiffene Spiele; „Bearbeiten und
+        // neu starten“ und „Turnier löschen“ entfernen alle Spiele.
+        allow delete: if isOwner(tid);
       }
 
       // ---------- Baukasten: Gruppeneinteilung und Lose ----------
@@ -449,7 +449,9 @@ service cloud.firestore {
           && isShortString(request.resource.data.targetType, 32)
           && isShortString(request.resource.data.targetId, 128)
           && isShortString(request.resource.data.transactionId, 64);
-        allow update, delete: if false;
+        allow update: if false;
+        // Nur beim endgültigen Löschen eines archivierten Turniers.
+        allow delete: if isOwner(tid) && get(tournamentPath(tid)).data.status == 'archived';
       }
 
       // ---------- Rollen ----------
@@ -536,7 +538,9 @@ service cloud.firestore {
             && onlyChanges(['openLinkId'])
             && request.resource.data.openLinkId is string
             && request.resource.data.openLinkId == currentOpenLink(resource.data.role));
-        allow delete: if isOwner(tid) && grantUid != get(tournamentPath(tid)).data.ownerUid;
+        allow delete: if (isOwner(tid) && grantUid != get(tournamentPath(tid)).data.ownerUid)
+          // Eigene Turnierleitungs-Rolle nur zusammen mit dem Turnier selbst (endgültig löschen).
+          || (isOwner(tid) && grantUid == me() && !existsAfter(tournamentPath(tid)));
       }
 
       // ---------- Helfer-Einladungen ----------

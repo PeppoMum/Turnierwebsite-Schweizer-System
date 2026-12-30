@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { Visibility } from '../../../domain';
 import { useService } from '../../data/context';
 import { formatDateShort, visibilityHelp, visibilityLabel } from '../../format';
-import { publicUrl } from '../../router';
+import { href, publicUrl } from '../../router';
+import { Icon } from '../../components/Icon';
+import { DeleteTournamentButton } from '../../components/DeleteTournament';
 import { PAIRING_MODE_LABEL, TIE_BREAKER_LABEL } from '../../components/rules';
 import { CopyButton, QrCode, Seg, ShareButton } from '../../components/ui';
 import type { AdminCtx } from './AdminTournament';
@@ -76,6 +78,20 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
             Name, Logos und Sponsoren ändern
           </button>
         </div>
+        {t.status !== 'archived' && (
+          <div className="stack tight">
+            <span className="small-text">
+              Mannschaften, Turnierform, Gruppen, Felder oder Zeiten grundlegend ändern? Dann öffne die Schritte vom Anlegen noch einmal. Erst beim
+              Speichern startet das Turnier neu – bisherige Spiele und Ergebnisse werden dann gelöscht.
+            </span>
+            <div className="row">
+              <a className="btn" href={href({ name: 'admin', id: t.id, tab: 'bearbeiten' })}>
+                <Icon name="restart" />
+                Bearbeiten und neu starten
+              </a>
+            </div>
+          </div>
+        )}
         {editing && <EditDetailsDialog data={ctx.data} onClose={() => setEditing(false)} />}
       </section>
 
@@ -91,10 +107,12 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           <dt>Rangfolge</dt>
           <dd>Punkte pro Spiel, dann {t.ranking.tieBreakers.map((tb) => TIE_BREAKER_LABEL[tb]).join(', ')}</dd>
         </dl>
+        {t.status === 'archived' && <span className="small-text">Archivierte Turniere kannst du auch endgültig löschen.</span>}
         <div className="row">
           <button type="button" className="btn" onClick={() => service.setArchived(t.id, t.status !== 'archived')}>
             {t.status === 'archived' ? 'Aus dem Archiv holen' : 'Archivieren'}
           </button>
+          <DeleteTournamentButton data={ctx.data} />
         </div>
       </section>
       <OpenHelperLink tid={t.id} title={t.title} linkId={t.openHelperLinkId} />

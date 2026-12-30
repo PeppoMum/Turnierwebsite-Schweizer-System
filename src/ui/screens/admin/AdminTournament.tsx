@@ -15,6 +15,7 @@ import { StageSchedule } from './stages/StageSchedule';
 import { StageTables } from './stages/StageTables';
 import { AutoFill } from './stages/AutoFill';
 import { RefereeReportsNotice, RefereeTab } from './RefereeAdmin';
+import { Wizard } from '../wizard/Wizard';
 
 export interface AdminCtx {
   data: TournamentData;
@@ -48,6 +49,7 @@ const TAB_TITLE: Record<AdminTab, string> = {
   einstellungen: 'Einstellungen',
   verlauf: 'Verlauf',
   schiris: 'Schiris',
+  bearbeiten: 'Bearbeiten und neu starten',
 };
 
 export function AdminTournament({ data, tab }: { data: TournamentData; tab: AdminTab }) {
@@ -55,6 +57,8 @@ export function AdminTournament({ data, tab }: { data: TournamentData; tab: Admi
   const t = data.tournament;
   // Turniere mit Gruppen und Endrunde haben eigene Ansichten für Live, Spielplan und Tabelle.
   const stages = Boolean(t.format);
+  // Der Assistent bringt seine eigene Überschrift mit.
+  if (tab === 'bearbeiten') return <Wizard key={t.id} restart={data} />;
   return (
     <div className="page">
       <div className="page-head">

@@ -95,6 +95,12 @@ export function StageLive({ ctx }: { ctx: AdminCtx }) {
             Turnier umstellen
           </button>
         )}
+        {t.status !== 'archived' && t.status !== 'draft' && (
+          <a className="btn" href={href({ name: 'admin', id: t.id, tab: 'bearbeiten' })}>
+            <Icon name="restart" />
+            Bearbeiten und neu starten
+          </a>
+        )}
         <span className="spacer" />
         <Seg
           label="Eingabe"

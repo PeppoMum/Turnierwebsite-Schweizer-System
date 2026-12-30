@@ -14,7 +14,7 @@ Betrieb ausschließlich im **Spark-Tarif** (kostenlos): kein Cloud Storage, kein
 | `…/teams`, `/fields`, `/sponsors`, `/byes` | Stammdaten, Freilose | Mitglieder | Owner |
 | `…/rounds/{round-NN}` | Runde inkl. `matchIds`, `byeTeamIds`, `generatedFromRevision` | Mitglieder | Owner; erweiterte Helfer mit Freigaberecht nur `preview → published` |
 | `…/matches/{id}` | Spiel inkl. Tore, `revision`, `lastAuditId` | Mitglieder | Owner; Helfer nur Score/Status |
-| `…/audit/{id}` | Änderungsprotokoll | Owner | Mitglieder außer Schiris (nur anlegen, nie ändern/löschen) |
+| `…/audit/{id}` | Änderungsprotokoll | Owner | Mitglieder außer Schiris (nur anlegen, nie ändern; löschen nur Owner bei archiviertem Turnier) |
 | `…/roleGrants/{uid}` | Rolle je uid + Turnier | Owner, die Person selbst | Owner; Einlösung einer Einladung; Helfer- oder Schiri-Link ohne Anmeldung |
 | `…/invitations/{id}` | Helfer-Einladungen | Owner (Liste), angemeldete Person mit Link (einzeln) | Owner; Einlösung |
 | `…/assets/{id}` | kleine Bilder (Data-URL) | Mitglieder | Owner |
@@ -110,7 +110,11 @@ für sie ändert sich nichts, und sie laufen auch mit den älteren Schutzregeln 
 Schutzregeln dazu:
 
 - Teams und Platzhalter eines noch nicht angepfiffenen Baukasten-Spiels darf nur der Owner ändern
-  (`openStageMatchRepaired`), ebenso solche Spiele löschen (neuer Spielplan). Angepfiffene bleiben.
+  (`openStageMatchRepaired`). Löschen darf der Owner jedes Spiel und jede Runde (neuer Spielplan,
+  „Bearbeiten und neu starten“ in `src/data/lifecycle.ts`); der Client lässt angepfiffene Spiele beim
+  normalen Neuplanen stehen.
+- Endgültig löschen: Turnier-Dokument und Verlauf (`audit`) nur, wenn das Turnier archiviert ist, nur der Owner.
+  Die eigene Owner-Rolle fällt im selben Schreibvorgang wie das Turnier (`!existsAfter`).
 - Helfer tragen nur Ergebnisse ein, auch Verlängerung/Neunmeter (`decidedBy`, `penaltiesA/B`), und nur,
   wenn beide Teams feststehen. Öffentlich spiegeln sie `decidedBy`/`walkoverWinner` exakt.
 - Neunmeter-Treffer nur bei beendetem, per Neunmeterschießen entschiedenem Spiel nach Unentschieden mit

@@ -7,6 +7,7 @@ import { planRound, type RoundSlot } from './roundEdit';
 import type { TournamentService } from './service';
 import { assertDetails, checkedTeamName, detailsOf, movedStartISO, nextTeamId } from './details';
 import { undoCheck } from './undo';
+import { restartLosses, restartedData } from './restart';
 import { acceptStep, checkedRefereeName, checkedReport } from './referees';
 import {
   NOT_FOUND,
@@ -330,6 +331,46 @@ export class MockTournamentStore implements TournamentService {
     this.data = [copy, ...this.data];
     this.emit();
     return tid;
+  }
+
+  async restartTournament(tid: string, draft: WizardDraft): Promise<void> {
+    const src = this.get(tid);
+    if (!src) throw new Error('Turnier nicht gefunden');
+    const assets = { ...src.assets };
+    const losses = restartLosses(src);
+    const { data } = restartedData(src, draft, {
+      assetFor: (url) => {
+        if (!url) return undefined;
+        const same = Object.keys(assets).find((id) => assets[id] === url);
+        if (same) return same;
+        const id = uid('a');
+        assets[id] = url;
+        return id;
+      },
+      newSponsorId: () => uid('s'),
+      nowISO: nowISO(),
+    });
+    data.assets = assets;
+    if (data.groupDraws) data.groupDraws = data.groupDraws.map((g) => ({ ...checkGroupDraw(data, g), updatedAt: g.updatedAt }));
+    this.data = this.data.map((d) => (d.tournament.id === tid ? data : d));
+    this.log(tid, {
+      action: 'tournament.restart',
+      targetType: 'tournament',
+      targetId: tid,
+      before: { status: src.tournament.status, ...losses },
+      after: { title: data.tournament.title, teamCount: data.teams.filter((t) => t.status === 'active').length },
+    });
+    this.emit();
+  }
+
+  async deleteTournament(id: string): Promise<void> {
+    const src = this.get(id);
+    if (!src) throw new Error('Turnier nicht gefunden');
+    if (src.tournament.status !== 'archived') throw new Error('Nur archivierte Turniere lassen sich löschen.');
+    this.data = this.data.filter((d) => d.tournament.id !== id);
+    delete this.history[id];
+    this.persistHistory();
+    this.emit();
   }
 
   async setArchived(id: string, archived: boolean): Promise<void> {
@@ -784,8 +825,9 @@ export class MockTournamentStore implements TournamentService {
     action: string,
     fn: (d: TournamentData) => { before: LayoutSnap[]; after: LayoutSnap[]; matchIds?: string[] },
     extra?: object,
+    swissOk = false,
   ): void {
-    this.formatData(tid);
+    if (!swissOk) this.formatData(tid);
     let res: ReturnType<typeof fn> | undefined;
     this.mutate(tid, (d) => {
       res = fn(d);
@@ -851,7 +893,7 @@ export class MockTournamentStore implements TournamentService {
   }
 
   async swapMatches(tid: string, matchIdA: string, matchIdB: string): Promise<void> {
-    this.changeLayout(tid, 'match.swap', (d) => swapMatchesIn(d, matchIdA, matchIdB));
+    this.changeLayout(tid, 'match.swap', (d) => swapMatchesIn(d, matchIdA, matchIdB), undefined, true);
   }
 
   async swapTeams(tid: string, a: MatchSide, b: MatchSide): Promise<void> {
@@ -859,7 +901,7 @@ export class MockTournamentStore implements TournamentService {
   }
 
   async moveMatch(tid: string, matchId: string, move: MatchMove): Promise<void> {
-    this.changeLayout(tid, 'match.move', (d) => moveMatchIn(d, matchId, move));
+    this.changeLayout(tid, 'match.move', (d) => moveMatchIn(d, matchId, move), undefined, true);
   }
 
   async confirmSlotFills(tid: string, fills: SlotFill[]): Promise<void> {

@@ -19,6 +19,8 @@ import {
   reshapeTournamentData,
   publishStandings,
   paths,
+  deleteTournamentData,
+  restartTournamentData,
   publishRound as publishRoundData,
   recordResult,
   recordWalkover as recordWalkoverData,
@@ -89,6 +91,7 @@ import {
 import { iso } from '../../data/mappers';
 import { assertDetails, checkedTeamName, movedStartISO, nextTeamId } from './details';
 import { undoCheck } from './undo';
+import { restartLosses, restartedData } from './restart';
 import { acceptStep, checkedRefereeName, checkedReport } from './referees';
 import { computeStandings, previewNextRound } from './logic';
 import { planRound, type RoundSlot } from './roundEdit';
@@ -286,6 +289,8 @@ export class FirestoreTournamentStore implements TournamentService {
   private all: TournamentData[] = [];
   private allDirty = true;
   private uid: string | null = null;
+  /** Gerade endgültig gelöschte Turniere: nicht wieder abonnieren. */
+  private gone = new Set<string>();
 
   constructor(
     private db: Firestore,
@@ -315,6 +320,7 @@ export class FirestoreTournamentStore implements TournamentService {
   getAll = (): TournamentData[] => {
     if (this.allDirty) {
       this.all = this.refIds
+        .filter((id) => !this.gone.has(id))
         .map((id) => this.snapshotOf(id))
         .filter((d): d is TournamentData => !!d)
         .sort((a, b) => b.tournament.createdAt.localeCompare(a.tournament.createdAt));
@@ -324,7 +330,7 @@ export class FirestoreTournamentStore implements TournamentService {
   };
 
   get = (id: string): TournamentData | undefined => {
-    if (!this.uid) return undefined;
+    if (!this.uid || this.gone.has(id)) return undefined;
     this.watchPrivate(id);
     return this.snapshotOf(id);
   };
@@ -365,7 +371,7 @@ export class FirestoreTournamentStore implements TournamentService {
         this.refsLoaded = true;
         // Eigene, noch nicht bestätigte Referenzen erst abonnieren, wenn der Server sie hat –
         // sonst lehnen die Regeln das Lesen ab, weil die Rolle dort noch fehlt.
-        if (!meta.hasPendingWrites) for (const id of this.refIds) this.watchPrivate(id);
+        if (!meta.hasPendingWrites) for (const id of this.refIds) if (!this.gone.has(id)) this.watchPrivate(id);
         this.emit();
       },
       this.reportError,
@@ -908,6 +914,92 @@ export class FirestoreTournamentStore implements TournamentService {
     );
   }
 
+  async restartTournament(tid: string, draft: WizardDraft): Promise<void> {
+    const d = this.data(tid);
+    const actor = this.actor();
+    const db = this.db;
+    // Bilder vorab speichern (gleiches Bild nur einmal), dann rechnet restartedData synchron.
+    const urlIds = new Map<string, string>();
+    for (const [id, url] of Object.entries(d.assets)) if (!urlIds.has(url)) urlIds.set(url, id);
+    const want: Array<[string | undefined, AssetKind]> = [
+      [draft.organizerLogo, 'organizer'],
+      [draft.eventLogo, 'event'],
+      ...draft.teams.map((t) => [t.logo, 'team'] as [string | undefined, AssetKind]),
+      ...draft.sponsors.map((s) => [s.logo, 'sponsor'] as [string | undefined, AssetKind]),
+    ];
+    for (const [url, kind] of want) {
+      if (!url || urlIds.has(url)) continue;
+      urlIds.set(url, await saveAsset(db, tid, await toPreparedAsset(url), kind, { isPublic: true }));
+    }
+    const next = restartedData(d, draft, {
+      assetFor: (url) => (url ? urlIds.get(url) : undefined),
+      newSponsorId: () => doc(paths.sponsors(db, tid)).id,
+      nowISO: new Date().toISOString(),
+    });
+    const nt = next.data.tournament;
+    const losses = restartLosses(d);
+    await restartTournamentData(db, actor, tid, {
+      teams: next.data.teams.map(({ id, ...t }) => ({ id, ...t })),
+      fields: next.data.fields.map(({ id, ...f }) => ({ id, ...f })),
+      sponsors: next.data.sponsors.map(({ id, ...s }) => ({ id, ...s })),
+      removedTeamIds: next.removedTeamIds,
+      removedFieldIds: next.removedFieldIds,
+      removedSponsorIds: next.removedSponsorIds,
+      config: {
+        title: nt.title,
+        organizerName: nt.organizerName,
+        venue: nt.venue,
+        localDate: nt.localDate,
+        timeZone: nt.timeZone,
+        organizerAssetId: nt.organizerAssetId,
+        eventAssetId: nt.eventAssetId,
+        visibility: nt.visibility,
+        roundsTotal: nt.roundsTotal,
+        preDrawRounds: nt.preDrawRounds,
+        pairingMode: nt.pairingMode,
+        ranking: nt.ranking,
+        schedule: nt.schedule,
+        fieldIds: nt.fieldIds,
+        format: nt.format,
+      },
+      audit: {
+        before: { status: d.tournament.status, ...losses },
+        after: { title: nt.title, teamCount: next.data.teams.filter((t) => t.status === 'active').length },
+      },
+    });
+    for (const g of next.data.groupDraws ?? []) {
+      await saveStageDraw(db, actor, tid, {
+        stageId: g.stageId,
+        groups: g.groups,
+        mode: g.mode,
+        ...(g.pots ? { pots: g.pots } : {}),
+        ...(g.seed !== undefined ? { seed: g.seed } : {}),
+      });
+    }
+    await syncPublicTournament(db, tid, { isPublic: false });
+  }
+
+  async deleteTournament(id: string): Promise<void> {
+    const d = this.data(id);
+    if (d.tournament.status !== 'archived') throw new DataError('invalid_state', 'Nur archivierte Turniere lassen sich löschen.');
+    const actor = this.actor();
+    // Vorher die Abos beenden, sonst melden sie beim Löschen fehlende Berechtigungen.
+    this.gone.add(id);
+    const entry = this.priv.get(id);
+    entry?.unsubs.forEach((u) => u());
+    this.priv.delete(id);
+    this.allDirty = true;
+    this.emit();
+    try {
+      await deleteTournamentData(this.db, actor, id);
+    } catch (err) {
+      this.gone.delete(id);
+      this.allDirty = true;
+      this.emit();
+      throw err;
+    }
+  }
+
   async setArchived(id: string, archived: boolean): Promise<void> {
     const t = this.data(id).tournament;
     const status = archived ? 'archived' : t.finishedAt ? 'finished' : t.publishedAt ? 'published' : 'draft';
@@ -1260,6 +1352,7 @@ export class FirestoreTournamentStore implements TournamentService {
           },
           {},
           entry.id,
+          !plan.reopen,
         );
         return;
       case 'group-draw':
@@ -1293,8 +1386,10 @@ export class FirestoreTournamentStore implements TournamentService {
     /** Zusatzangaben für den Verlauf; als Funktion, wenn sie erst nach `fn` feststehen. */
     extra: Record<string, unknown> | (() => Record<string, unknown>) = {},
     undoOf?: string,
+    /** Auch bei Schweizer-System-Turnieren erlaubt (nur Uhrzeit und Feld). */
+    swissOk = false,
   ): Promise<void> {
-    const d = this.formatData(tid);
+    const d = swissOk ? this.data(tid) : this.formatData(tid);
     const copy: TournamentData = structuredClone(d);
     const res = fn(copy);
     const changes = diffMatches(d.matches, copy.matches);
@@ -1348,7 +1443,7 @@ export class FirestoreTournamentStore implements TournamentService {
   }
 
   swapMatches(tid: string, matchIdA: string, matchIdB: string): Promise<void> {
-    return this.changeMatches(tid, 'match.swap', (d) => swapMatchesIn(d, matchIdA, matchIdB));
+    return this.changeMatches(tid, 'match.swap', (d) => swapMatchesIn(d, matchIdA, matchIdB), {}, undefined, true);
   }
 
   swapTeams(tid: string, a: MatchSide, b: MatchSide): Promise<void> {
@@ -1356,7 +1451,7 @@ export class FirestoreTournamentStore implements TournamentService {
   }
 
   moveMatch(tid: string, matchId: string, move: MatchMove): Promise<void> {
-    return this.changeMatches(tid, 'match.move', (d) => moveMatchIn(d, matchId, move));
+    return this.changeMatches(tid, 'match.move', (d) => moveMatchIn(d, matchId, move), {}, undefined, true);
   }
 
   confirmSlotFills(tid: string, fills: SlotFill[]): Promise<void> {

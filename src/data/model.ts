@@ -25,13 +25,14 @@ import type { DrawMode, StageMatchFields, TournamentFormat } from '../domain/for
 type Stamped<T, K extends keyof T> = Omit<T, K> & { [P in K]: Timestamp };
 
 export type TournamentDoc = Stamped<
-  Omit<Tournament, 'id' | 'publishedAt' | 'finishedAt'>,
+  Omit<Tournament, 'id' | 'publishedAt' | 'finishedAt' | 'restartedAt'>,
   'createdAt' | 'updatedAt'
 > & {
   /** Wird bei jeder ergebnisrelevanten Spieländerung um 1 erhöht (Basis für `generatedFromRevision`). */
   resultsRevision: number;
   publishedAt?: Timestamp | null;
   finishedAt?: Timestamp | null;
+  restartedAt?: Timestamp | null;
 };
 
 export type TeamDoc = Omit<Team, 'id'>;

@@ -5,6 +5,7 @@ import { formatDateShort } from '../format';
 import { href, navigate, publicUrl } from '../router';
 import { CopyButton, Crest, EmptyState, Seg, TournamentStatusPill } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { DeleteTournamentButton } from '../components/DeleteTournament';
 
 type Filter = 'all' | 'active' | 'archived';
 
@@ -118,6 +119,7 @@ function TournamentCard({ data }: { data: TournamentData }) {
         >
           <Icon name="archive" />
         </button>
+        <DeleteTournamentButton data={data} compact />
       </div>
     </article>
   );

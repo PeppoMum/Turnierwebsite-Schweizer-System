@@ -1,4 +1,4 @@
-// Letzte Abfrage vor „Bearbeiten und neu starten“: was gelöscht wird, Bestätigung per Eintippen.
+// Letzte Abfrage vor „Bearbeiten und neu starten“: was gelöscht wird, Bestätigung mit einem zweiten Klick.
 import { DangerConfirm } from '../../components/DangerConfirm';
 import { restartLosses } from '../../data/restart';
 import type { TournamentData } from '../../data/types';
@@ -20,7 +20,7 @@ export function RestartConfirm({
   if (l.results > 0) lost.push(l.results === 1 ? 'ein eingetragenes Ergebnis' : `${l.results} eingetragene Ergebnisse`);
   if (l.rounds > 0) lost.push(l.rounds === 1 ? 'eine ausgeloste Runde' : `${l.rounds} ausgeloste Runden`);
   return (
-    <DangerConfirm title="Turnier wirklich neu starten?" word="neu starten" action="Ja, neu starten" onConfirm={onConfirm} onCancel={onCancel}>
+    <DangerConfirm title="Turnier wirklich neu starten?" action="Ja, neu starten" onConfirm={onConfirm} onCancel={onCancel}>
       <p style={{ margin: 0 }}>
         {lost.length > 0 ? (
           <>
